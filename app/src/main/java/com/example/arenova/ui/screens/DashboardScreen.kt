@@ -61,7 +61,7 @@ private val RevoraGreenGradient = Brush.horizontalGradient(
 )
 
 /**
- * Tab navigasi pada Bottom Bar (hanya BERANDA yang memiliki tampilan/fungsi aktif)
+ * Tab navigasi pada Bottom Bar
  */
 enum class DashboardTab {
     BERANDA,
@@ -74,6 +74,7 @@ fun DashboardScreen(
     userName: String = "Pengguna",
     onCategoryClick: (categoryName: String) -> Unit = {},
     onCommunityClick: () -> Unit = {},
+    onHistoryClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onLogoutClick: () -> Unit = onProfileClick,
@@ -92,10 +93,10 @@ fun DashboardScreen(
             ArenovaBottomNavigation(
                 selectedTab = selectedTab,
                 onTabSelected = { tab ->
-                    if (tab == DashboardTab.PROFIL) {
-                        onProfileClick()
-                    } else if (tab == DashboardTab.BERANDA) {
-                        selectedTab = DashboardTab.BERANDA
+                    when (tab) {
+                        DashboardTab.BERANDA -> selectedTab = DashboardTab.BERANDA
+                        DashboardTab.RIWAYAT -> onHistoryClick()
+                        DashboardTab.PROFIL -> onProfileClick()
                     }
                 }
             )

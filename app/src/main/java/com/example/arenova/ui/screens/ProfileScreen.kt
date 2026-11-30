@@ -66,6 +66,7 @@ fun ProfileScreen(
     modifier: Modifier = Modifier,
     userName: String = "Angga Dwi Saputro",
     userEmail: String = "user@email.com",
+    activeBookingCount: Int = 1,
     onBackClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onChangePhotoClick: () -> Unit = {},
@@ -292,7 +293,7 @@ fun ProfileScreen(
                 iconBgColor = Color(0xFFE0E7FF),
                 title = "Riwayat Booking",
                 subtitle = "Jadwal lapangan & bukti pembayaran",
-                badgeText = "1 Aktif",
+                badgeText = if (activeBookingCount > 0) "$activeBookingCount Aktif" else null,
                 onClick = onBookingHistoryClick
             )
 

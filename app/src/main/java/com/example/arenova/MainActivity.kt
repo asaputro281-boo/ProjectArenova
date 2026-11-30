@@ -9,15 +9,21 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
+import com.example.arenova.data.model.BookingHistoryItem
+import com.example.arenova.data.model.BookingStatus
 import com.example.arenova.data.model.UserModel
+import com.example.arenova.data.model.defaultBookingHistoryList
+import com.example.arenova.data.repository.BookingRepository
 import com.example.arenova.ui.screens.ArenovaSplashScreen
 import com.example.arenova.ui.screens.BadmintonListScreen
+import com.example.arenova.ui.screens.BookingHistoryScreen
 import com.example.arenova.ui.screens.CourtDetailItem
 import com.example.arenova.ui.screens.CourtDetailScreen
 import com.example.arenova.ui.screens.DashboardScreen
@@ -32,6 +38,7 @@ import com.example.arenova.ui.screens.OtpVerificationScreen
 import com.example.arenova.ui.screens.PadelListScreen
 import com.example.arenova.ui.screens.PasswordChangedSuccessScreen
 import com.example.arenova.ui.screens.PaymentMethodScreen
+import com.example.arenova.ui.screens.PaymentMethodType
 import com.example.arenova.ui.screens.PrivacyPolicyScreen
 import com.example.arenova.ui.screens.ProfileScreen
 import com.example.arenova.ui.screens.RegisterScreen
@@ -64,6 +71,7 @@ enum class ArenovaScreen {
     COURT_DETAIL,
     SCHEDULE_SELECTION,
     PAYMENT_METHOD,
+    BOOKING_HISTORY,
     PROFILE,
     EDIT_PROFILE,
     SETTINGS,
@@ -85,6 +93,7 @@ class MainActivity : ComponentActivity() {
                 var bookingDate by remember { mutableStateOf("01 Jan 2026") }
                 var bookingTimeSlot by remember { mutableStateOf("15:00 - 16:00") }
                 var bookingTotalPrice by remember { mutableStateOf("Rp 100.000") }
+                var bookingHistoryList by remember { mutableStateOf(defaultBookingHistoryList()) }
                 var currentUserName by remember { mutableStateOf("Angga Dwi Saputro") }
                 var registeredEmail by remember { mutableStateOf("") }
                 var registeredPassword by remember { mutableStateOf("") }
@@ -95,6 +104,14 @@ class MainActivity : ComponentActivity() {
                 var isRegisterFailed by remember { mutableStateOf(false) }
                 var isRegisterLoading by remember { mutableStateOf(false) }
                 var registerErrorMessage by remember { mutableStateOf("Gagal melakukan registrasi") }
+
+                fun navigateByDashboardTab(tab: DashboardTab) {
+                    currentScreen = when (tab) {
+                        DashboardTab.BERANDA -> ArenovaScreen.DASHBOARD
+                        DashboardTab.RIWAYAT -> ArenovaScreen.BOOKING_HISTORY
+                        DashboardTab.PROFIL -> ArenovaScreen.PROFILE
+                    }
+                }
 
                 fun logoutToLogin() {
                     try {
@@ -524,6 +541,9 @@ class MainActivity : ComponentActivity() {
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 },
+                                onHistoryClick = {
+                                    currentScreen = ArenovaScreen.BOOKING_HISTORY
+                                },
                                 onProfileClick = {
                                     currentScreen = ArenovaScreen.PROFILE
                                 }
@@ -576,13 +596,7 @@ class MainActivity : ComponentActivity() {
                                     previousScreen = ArenovaScreen.BADMINTON_LIST
                                     currentScreen = ArenovaScreen.COURT_DETAIL
                                 },
-                                onTabSelected = { tab ->
-                                    if (tab == DashboardTab.BERANDA) {
-                                        currentScreen = ArenovaScreen.DASHBOARD
-                                    } else if (tab == DashboardTab.PROFIL) {
-                                        currentScreen = ArenovaScreen.PROFILE
-                                    }
-                                }
+                                onTabSelected = ::navigateByDashboardTab
                             )
                         }
 
@@ -632,13 +646,7 @@ class MainActivity : ComponentActivity() {
                                     previousScreen = ArenovaScreen.FUTSAL_LIST
                                     currentScreen = ArenovaScreen.COURT_DETAIL
                                 },
-                                onTabSelected = { tab ->
-                                    if (tab == DashboardTab.BERANDA) {
-                                        currentScreen = ArenovaScreen.DASHBOARD
-                                    } else if (tab == DashboardTab.PROFIL) {
-                                        currentScreen = ArenovaScreen.PROFILE
-                                    }
-                                }
+                                onTabSelected = ::navigateByDashboardTab
                             )
                         }
 
@@ -688,13 +696,7 @@ class MainActivity : ComponentActivity() {
                                     previousScreen = ArenovaScreen.MINI_SOCCER_LIST
                                     currentScreen = ArenovaScreen.COURT_DETAIL
                                 },
-                                onTabSelected = { tab ->
-                                    if (tab == DashboardTab.BERANDA) {
-                                        currentScreen = ArenovaScreen.DASHBOARD
-                                    } else if (tab == DashboardTab.PROFIL) {
-                                        currentScreen = ArenovaScreen.PROFILE
-                                    }
-                                }
+                                onTabSelected = ::navigateByDashboardTab
                             )
                         }
 
@@ -744,13 +746,7 @@ class MainActivity : ComponentActivity() {
                                     previousScreen = ArenovaScreen.PADEL_LIST
                                     currentScreen = ArenovaScreen.COURT_DETAIL
                                 },
-                                onTabSelected = { tab ->
-                                    if (tab == DashboardTab.BERANDA) {
-                                        currentScreen = ArenovaScreen.DASHBOARD
-                                    } else if (tab == DashboardTab.PROFIL) {
-                                        currentScreen = ArenovaScreen.PROFILE
-                                    }
-                                }
+                                onTabSelected = ::navigateByDashboardTab
                             )
                         }
 
@@ -773,8 +769,43 @@ class MainActivity : ComponentActivity() {
                         }
 
                         ArenovaScreen.SCHEDULE_SELECTION -> {
+                            var scheduleCheckDate by remember(selectedCourtDetail.id, selectedCourtDetail.name) {
+                                mutableStateOf("")
+                            }
+                            var bookedHours by remember(selectedCourtDetail.id, selectedCourtDetail.name) {
+                                mutableStateOf<Set<Int>>(emptySet())
+                            }
+                            var isLoadingAvailability by remember(selectedCourtDetail.id, selectedCourtDetail.name) {
+                                mutableStateOf(false)
+                            }
+
+                            LaunchedEffect(
+                                selectedCourtDetail.name,
+                                selectedCourtDetail.sportType,
+                                scheduleCheckDate,
+                                bookingHistoryList
+                            ) {
+                                if (scheduleCheckDate.isNotBlank()) {
+                                    isLoadingAvailability = true
+                                    BookingRepository.fetchBookedHours(
+                                        courtName = selectedCourtDetail.name,
+                                        sportType = selectedCourtDetail.sportType,
+                                        date = scheduleCheckDate,
+                                        localBookings = bookingHistoryList
+                                    ) { occupied ->
+                                        bookedHours = occupied
+                                        isLoadingAvailability = false
+                                    }
+                                }
+                            }
+
                             ScheduleSelectionScreen(
                                 court = selectedCourtDetail,
+                                bookedHours = bookedHours,
+                                isLoadingAvailability = isLoadingAvailability,
+                                onDateSelected = { selectedDateStr ->
+                                    scheduleCheckDate = selectedDateStr
+                                },
                                 onBackClick = {
                                     currentScreen = ArenovaScreen.COURT_DETAIL
                                 },
@@ -812,13 +843,78 @@ class MainActivity : ComponentActivity() {
                                     currentScreen = ArenovaScreen.PROFILE
                                 },
                                 onPaymentSuccess = { method ->
+                                    val uid = try {
+                                        FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+                                    } catch (_: Exception) {
+                                        ""
+                                    }
+                                    val docId = "bk_${System.currentTimeMillis()}"
+                                    val formattedSlot = bookingTimeSlot
+                                        .replace("WIB", "")
+                                        .replace(":", ".")
+                                        .replace(" - ", "–")
+                                        .trim()
+                                    val newStatus = if (method == PaymentMethodType.CASH) {
+                                        BookingStatus.MENUNGGU
+                                    } else {
+                                        BookingStatus.TERKONFIRMASI
+                                    }
+                                    val newItem = BookingHistoryItem(
+                                        id = docId,
+                                        userId = uid,
+                                        bookingCode = "ARN-${System.currentTimeMillis().toString().takeLast(6)}",
+                                        courtName = selectedCourtDetail.name.ifBlank { "Lapangan A" },
+                                        sportType = selectedCourtDetail.sportType.ifBlank { "Badminton" },
+                                        date = bookingDate,
+                                        timeSlot = formattedSlot,
+                                        status = newStatus,
+                                        totalPrice = bookingTotalPrice,
+                                        paymentMethod = method.title
+                                    )
+                                    bookingHistoryList = listOf(newItem) + bookingHistoryList
+                                    BookingRepository.saveBooking(newItem)
                                     Toast.makeText(
                                         context,
                                         "Pembayaran via ${method.title} berhasil dikonfirmasi! Booking Anda telah aktif.",
                                         Toast.LENGTH_LONG
                                     ).show()
-                                    currentScreen = ArenovaScreen.DASHBOARD
+                                    currentScreen = ArenovaScreen.BOOKING_HISTORY
                                 }
+                            )
+                        }
+
+                        ArenovaScreen.BOOKING_HISTORY -> {
+                            BookingHistoryScreen(
+                                bookings = bookingHistoryList,
+                                onNotificationClick = {
+                                    Toast.makeText(
+                                        context,
+                                        "Belum ada notifikasi baru",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                onProfileClick = {
+                                    currentScreen = ArenovaScreen.PROFILE
+                                },
+                                onCancelBooking = { target ->
+                                    bookingHistoryList = bookingHistoryList.map { item ->
+                                        if (item.id == target.id) {
+                                            item.copy(status = BookingStatus.DIBATALKAN)
+                                        } else {
+                                            item
+                                        }
+                                    }
+                                    BookingRepository.updateBookingStatus(
+                                        bookingId = target.id,
+                                        status = BookingStatus.DIBATALKAN
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        "Booking ${target.displayTitle} telah dibatalkan",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                onTabSelected = ::navigateByDashboardTab
                             )
                         }
 
@@ -833,11 +929,15 @@ class MainActivity : ComponentActivity() {
                             ProfileScreen(
                                 userName = currentUserName,
                                 userEmail = activeEmail,
+                                activeBookingCount = bookingHistoryList.count { it.status.isActive },
                                 onBackClick = {
                                     currentScreen = ArenovaScreen.DASHBOARD
                                 },
                                 onEditProfileClick = {
                                     currentScreen = ArenovaScreen.EDIT_PROFILE
+                                },
+                                onBookingHistoryClick = {
+                                    currentScreen = ArenovaScreen.BOOKING_HISTORY
                                 },
                                 onSettingsClick = {
                                     currentScreen = ArenovaScreen.SETTINGS
@@ -848,17 +948,7 @@ class MainActivity : ComponentActivity() {
                                 onLogoutClick = {
                                     logoutToLogin()
                                 },
-                                onTabSelected = { tab ->
-                                    if (tab == DashboardTab.BERANDA) {
-                                        currentScreen = ArenovaScreen.DASHBOARD
-                                    } else if (tab == DashboardTab.RIWAYAT) {
-                                        Toast.makeText(
-                                            context,
-                                            "Fitur Riwayat dalam pengembangan",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
+                                onTabSelected = ::navigateByDashboardTab
                             )
                         }
 
@@ -945,19 +1035,7 @@ class MainActivity : ComponentActivity() {
                                 onLogoutClick = {
                                     logoutToLogin()
                                 },
-                                onTabSelected = { tab ->
-                                    if (tab == DashboardTab.BERANDA) {
-                                        currentScreen = ArenovaScreen.DASHBOARD
-                                    } else if (tab == DashboardTab.PROFIL) {
-                                        currentScreen = ArenovaScreen.PROFILE
-                                    } else if (tab == DashboardTab.RIWAYAT) {
-                                        Toast.makeText(
-                                            context,
-                                            "Fitur Riwayat dalam pengembangan",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
+                                onTabSelected = ::navigateByDashboardTab
                             )
                         }
 
