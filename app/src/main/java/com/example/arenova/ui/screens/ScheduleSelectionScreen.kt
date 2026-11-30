@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +31,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.arenova.R
 import com.example.arenova.ui.theme.ArenovaBorderGray
 import com.example.arenova.ui.theme.ArenovaDarkText
@@ -93,7 +99,7 @@ private val IndonesianFullMonths = listOf(
 
 private val IndonesianCalendarWeekDays = listOf("Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
 
-private const val CLOSING_HOUR = 23
+private const val CLOSING_HOUR = 18
 
 data class TimeSlotItem(
     val startHour: Int,
@@ -103,34 +109,30 @@ data class TimeSlotItem(
         get() = startHour + 1
 
     val label: String
-        get() = String.format(Locale.getDefault(), "%02d.00–%02d.00", startHour, endHour)
+        get() = String.format(Locale.getDefault(), "%02d–%02d", startHour, endHour)
 }
 
 private val DefaultDailySlots = listOf(
     TimeSlotItem(8, "Pagi"),
     TimeSlotItem(9, "Pagi"),
-    TimeSlotItem(10, "Pagi"),
+    TimeSlotItem(10, "Siang"),
     TimeSlotItem(11, "Siang"),
-    TimeSlotItem(12, "Siang"),
     TimeSlotItem(13, "Siang"),
     TimeSlotItem(14, "Siang"),
     TimeSlotItem(15, "Sore"),
     TimeSlotItem(16, "Sore"),
-    TimeSlotItem(17, "Sore"),
-    TimeSlotItem(18, "Malam"),
-    TimeSlotItem(19, "Malam"),
-    TimeSlotItem(20, "Malam"),
-    TimeSlotItem(21, "Malam"),
-    TimeSlotItem(22, "Malam")
+    TimeSlotItem(17, "Sore")
 )
+
+private val AvailableSlotHours = DefaultDailySlots.map { it.startHour }.toSet()
 
 private fun formatShortIndonesianDate(date: LocalDate): String {
     val monthName = IndonesianShortMonths[date.monthValue - 1]
     return String.format(Locale.getDefault(), "%02d %s %d", date.dayOfMonth, monthName, date.year)
 }
 
-private fun formatDisplayIndonesianDate(date: LocalDate): String {
-    val dayName = when (date.dayOfWeek) {
+private fun getIndonesianDayName(date: LocalDate): String {
+    return when (date.dayOfWeek) {
         DayOfWeek.MONDAY -> "Senin"
         DayOfWeek.TUESDAY -> "Selasa"
         DayOfWeek.WEDNESDAY -> "Rabu"
@@ -139,8 +141,24 @@ private fun formatDisplayIndonesianDate(date: LocalDate): String {
         DayOfWeek.SATURDAY -> "Sabtu"
         DayOfWeek.SUNDAY -> "Minggu"
     }
-    val monthName = IndonesianFullMonths[date.monthValue - 1]
-    return "$dayName, ${date.dayOfMonth} $monthName ${date.year}"
+}
+
+private fun getIndonesianShortDayName(date: LocalDate): String {
+    return when (date.dayOfWeek) {
+        DayOfWeek.MONDAY -> "Sen"
+        DayOfWeek.TUESDAY -> "Sel"
+        DayOfWeek.WEDNESDAY -> "Rab"
+        DayOfWeek.THURSDAY -> "Kam"
+        DayOfWeek.FRIDAY -> "Jum"
+        DayOfWeek.SATURDAY -> "Sab"
+        DayOfWeek.SUNDAY -> "Min"
+    }
+}
+
+private fun formatQuickChipDate(date: LocalDate): String {
+    val dayShort = getIndonesianShortDayName(date)
+    val monthShort = IndonesianShortMonths[date.monthValue - 1]
+    return String.format(Locale.getDefault(), "%s, %02d %s", dayShort, date.dayOfMonth, monthShort)
 }
 
 @Composable
@@ -164,9 +182,22 @@ fun ScheduleSelectionScreen(
     }
 
     var selectedDate by remember { mutableStateOf(initialDate) }
-    var displayedMonth by remember { mutableStateOf(YearMonth.from(initialDate)) }
+    var showCalendarPopup by remember { mutableStateOf(false) }
+    var showDurationMenu by remember { mutableStateOf(false) }
     var selectedStartHour by remember { mutableStateOf<Int?>(null) }
     var selectedDurationHours by remember { mutableIntStateOf(1) }
+
+    val quickDates = remember(initialDate) {
+        (0L until 14L).map { initialDate.plusDays(it) }
+    }
+    val quickDateListState = rememberLazyListState()
+
+    LaunchedEffect(selectedDate) {
+        val index = quickDates.indexOf(selectedDate)
+        if (index >= 0) {
+            quickDateListState.animateScrollToItem(index)
+        }
+    }
 
     val formattedShortDate = remember(selectedDate) { formatShortIndonesianDate(selectedDate) }
 
@@ -179,7 +210,7 @@ fun ScheduleSelectionScreen(
     }
 
     fun isHourAvailable(hour: Int): Boolean {
-        return !bookedHours.contains(hour) && !isHourPast(hour)
+        return AvailableSlotHours.contains(hour) && !bookedHours.contains(hour) && !isHourPast(hour)
     }
 
     fun canBookRange(startHour: Int, duration: Int): Boolean {
@@ -214,12 +245,13 @@ fun ScheduleSelectionScreen(
     val activeStartHour = selectedStartHour
     val timeRangeLabel = if (activeStartHour != null) {
         val endHour = activeStartHour + selectedDurationHours
-        String.format(Locale.getDefault(), "%02d.00–%02d.00 WIB", activeStartHour, endHour)
+        String.format(Locale.getDefault(), "%02d:00 - %02d:00 WIB", activeStartHour, endHour)
     } else {
         "Belum ada jam dipilih"
     }
 
-    val anySlotAvailable = DefaultDailySlots.any { isHourAvailable(it.startHour) }
+    val availableSlotsCount = DefaultDailySlots.count { isHourAvailable(it.startHour) }
+    val anySlotAvailable = availableSlotsCount > 0
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -347,7 +379,7 @@ fun ScheduleSelectionScreen(
             }
 
             // ==========================================
-            // 2. SECTION: PILIH TANGGAL (INTERACTIVE CALENDAR)
+            // 2. SECTION: PILIH TANGGAL (COMPACT + POPUP)
             // ==========================================
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -362,47 +394,118 @@ fun ScheduleSelectionScreen(
                         color = ArenovaDarkText
                     )
 
-                    Surface(
-                        onClick = {
-                            selectedDate = initialDate
-                            displayedMonth = YearMonth.from(initialDate)
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = RevoraGreenSoftBg
+                    Text(
+                        text = if (initialDate == today) "Hari Ini" else "Besok",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RevoraGreenEnd,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                selectedDate = initialDate
+                            }
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Surface(
+                    onClick = { showCalendarPopup = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.White,
+                    shadowElevation = 1.dp,
+                    border = BorderStroke(1.dp, ArenovaBorderGray)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (initialDate == today) "Hari Ini" else "Besok",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = RevoraGreenEnd,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .background(RevoraGreenSoftBg, RoundedCornerShape(11.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_calendar),
+                                contentDescription = "Kalender",
+                                tint = RevoraGreenPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = formattedShortDate,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ArenovaDarkText
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (isLoadingAvailability) {
+                                    "${getIndonesianDayName(selectedDate)} • Memeriksa slot..."
+                                } else {
+                                    "${getIndonesianDayName(selectedDate)} • Tersedia $availableSlotsCount slot"
+                                },
+                                fontSize = 12.sp,
+                                color = ArenovaSubtitleGray
+                            )
+                        }
+
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_calendar_edit),
+                            contentDescription = "Buka Kalender",
+                            tint = ArenovaSubtitleGray,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                InteractiveScheduleCalendarCard(
-                    selectedDate = selectedDate,
-                    displayedMonth = displayedMonth,
-                    minDate = today,
-                    onPreviousMonth = {
-                        val prev = displayedMonth.minusMonths(1)
-                        if (prev >= YearMonth.from(today)) {
-                            displayedMonth = prev
+                LazyRow(
+                    state = quickDateListState,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(quickDates) { _, dateItem ->
+                        val isDateSelected = dateItem == selectedDate
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .then(
+                                    if (isDateSelected) {
+                                        Modifier.background(brush = RevoraGreenGradient)
+                                    } else {
+                                        Modifier
+                                            .background(Color.White)
+                                            .border(1.dp, ArenovaBorderGray, RoundedCornerShape(20.dp))
+                                    }
+                                )
+                                .clickable { selectedDate = dateItem }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = formatQuickChipDate(dateItem),
+                                fontSize = 12.5.sp,
+                                fontWeight = if (isDateSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isDateSelected) Color.White else ArenovaDarkText
+                            )
                         }
-                    },
-                    onNextMonth = {
-                        displayedMonth = displayedMonth.plusMonths(1)
-                    },
-                    onDateClick = { clickedDate ->
-                        selectedDate = clickedDate
                     }
-                )
+                }
             }
 
             // ==========================================
-            // 3. SECTION: JAM TERSEDIA (08.00 - 23.00)
+            // 3. SECTION: JAM TERSEDIA (08–18)
             // ==========================================
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -432,7 +535,7 @@ fun ScheduleSelectionScreen(
                             text = if (isLoadingAvailability) {
                                 "Memeriksa ketersediaan jadwal..."
                             } else {
-                                "Klik jam mulai latihan Anda"
+                                "Pilih jam mulai latihan Anda"
                             },
                             fontSize = 12.sp,
                             color = ArenovaSubtitleGray
@@ -441,12 +544,12 @@ fun ScheduleSelectionScreen(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         LegendDot(
                             label = "Kosong",
-                            dotColor = Color.White,
-                            borderColor = Color(0xFFCBD5E1),
+                            dotColor = Color(0xFFDBEAFE),
+                            borderColor = null,
                             textColor = ArenovaSubtitleGray
                         )
                         LegendDot(
@@ -454,12 +557,6 @@ fun ScheduleSelectionScreen(
                             dotColor = RevoraGreenPrimary,
                             borderColor = null,
                             textColor = RevoraGreenPrimary
-                        )
-                        LegendDot(
-                            label = "Terpesan",
-                            dotColor = Color(0xFFCBD5E1),
-                            borderColor = null,
-                            textColor = ArenovaSubtitleGray
                         )
                     }
                 }
@@ -475,7 +572,7 @@ fun ScheduleSelectionScreen(
                         color = ArenovaErrorLightBg
                     ) {
                         Text(
-                            text = "Semua slot pada tanggal ini sudah penuh atau terlewat. Silakan klik tanggal lain di kalender.",
+                            text = "Semua slot pada tanggal ini sudah penuh atau terlewat. Silakan pilih tanggal lain.",
                             fontSize = 12.5.sp,
                             color = ArenovaErrorRed,
                             fontWeight = FontWeight.Medium,
@@ -546,7 +643,7 @@ fun ScheduleSelectionScreen(
                                     ) {
                                         Text(
                                             text = slot.label,
-                                            fontSize = 12.5.sp,
+                                            fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             color = when {
@@ -556,21 +653,20 @@ fun ScheduleSelectionScreen(
                                             }
                                         )
 
-                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Spacer(modifier = Modifier.height(2.dp))
 
                                         Text(
                                             text = when {
                                                 isSelected -> "Dipilih"
-                                                isBooked -> "Terpesan"
+                                                isBooked -> "Penuh"
                                                 isPast -> "Lewat"
                                                 else -> slot.period
                                             },
-                                            fontSize = 11.sp,
-                                            fontWeight = if (isSelected || isBooked) FontWeight.SemiBold else FontWeight.Normal,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                             color = when {
                                                 isSelected -> Color.White.copy(alpha = 0.95f)
-                                                isBooked -> ArenovaErrorRed.copy(alpha = 0.75f)
-                                                isPast -> Color(0xFF94A3B8)
+                                                !isAvailable -> Color(0xFF94A3B8)
                                                 else -> ArenovaSubtitleGray
                                             }
                                         )
@@ -607,47 +703,85 @@ fun ScheduleSelectionScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color.White,
-                    shadowElevation = 0.5.dp,
-                    border = BorderStroke(1.dp, ArenovaBorderGray)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        onClick = { if (activeStartHour != null) showDurationMenu = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.White,
+                        shadowElevation = 0.5.dp,
+                        border = BorderStroke(1.dp, ArenovaBorderGray)
                     ) {
-                        Box(
+                        Row(
                             modifier = Modifier
-                                .size(40.dp)
-                                .background(RevoraGreenSoftBg, RoundedCornerShape(10.dp)),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .background(RevoraGreenSoftBg, RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_timer),
+                                    contentDescription = "Durasi",
+                                    tint = RevoraGreenPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "$selectedDurationHours jam",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ArenovaDarkText
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = timeRangeLabel,
+                                    fontSize = 12.sp,
+                                    color = ArenovaSubtitleGray
+                                )
+                            }
+
                             Icon(
-                                painter = painterResource(id = R.drawable.ic_timer),
-                                contentDescription = "Durasi",
-                                tint = RevoraGreenPrimary,
-                                modifier = Modifier.size(20.dp)
+                                painter = painterResource(id = R.drawable.ic_chevron_down),
+                                contentDescription = "Pilih Durasi",
+                                tint = ArenovaSubtitleGray,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
+                    }
 
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "$selectedDurationHours jam",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ArenovaDarkText
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "$formattedShortDate • $timeRangeLabel",
-                                fontSize = 12.sp,
-                                color = ArenovaSubtitleGray
+                    DropdownMenu(
+                        expanded = showDurationMenu,
+                        onDismissRequest = { showDurationMenu = false },
+                        containerColor = Color.White
+                    ) {
+                        listOf(1, 2, 3).forEach { hours ->
+                            val isOptionAllowed = activeStartHour != null && canBookRange(activeStartHour, hours)
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "$hours Jam",
+                                        fontWeight = if (selectedDurationHours == hours) FontWeight.Bold else FontWeight.Normal,
+                                        color = when {
+                                            !isOptionAllowed -> Color(0xFF94A3B8)
+                                            selectedDurationHours == hours -> RevoraGreenEnd
+                                            else -> ArenovaDarkText
+                                        }
+                                    )
+                                },
+                                enabled = isOptionAllowed,
+                                onClick = {
+                                    selectedDurationHours = hours
+                                    showDurationMenu = false
+                                }
                             )
                         }
                     }
@@ -702,17 +836,30 @@ fun ScheduleSelectionScreen(
             Spacer(modifier = Modifier.height(8.dp))
         }
     }
+
+    if (showCalendarPopup) {
+        ScheduleCalendarPopupDialog(
+            selectedDate = selectedDate,
+            minDate = initialDate,
+            resetLabel = if (initialDate == today) "Hari Ini" else "Besok",
+            onDateSelected = { pickedDate ->
+                selectedDate = pickedDate
+                showCalendarPopup = false
+            },
+            onDismiss = { showCalendarPopup = false }
+        )
+    }
 }
 
 @Composable
-private fun InteractiveScheduleCalendarCard(
+private fun ScheduleCalendarPopupDialog(
     selectedDate: LocalDate,
-    displayedMonth: YearMonth,
     minDate: LocalDate,
-    onPreviousMonth: () -> Unit,
-    onNextMonth: () -> Unit,
-    onDateClick: (LocalDate) -> Unit
+    resetLabel: String,
+    onDateSelected: (LocalDate) -> Unit,
+    onDismiss: () -> Unit
 ) {
+    var displayedMonth by remember(selectedDate) { mutableStateOf(YearMonth.from(selectedDate)) }
     val canGoPrevious = displayedMonth > YearMonth.from(minDate)
     val monthTitle = "${IndonesianFullMonths[displayedMonth.monthValue - 1]} ${displayedMonth.year}"
 
@@ -732,162 +879,210 @@ private fun InteractiveScheduleCalendarCard(
         }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.White,
-        shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, ArenovaBorderGray)
-    ) {
-        Column(
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp)
+                .widthIn(max = 336.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = Color.White,
+            shadowElevation = 8.dp
         ) {
-            // Selected date pill header
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(RevoraGreenSoftBg, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(16.dp)
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_calendar),
-                    contentDescription = "Tanggal Dipilih",
-                    tint = RevoraGreenEnd,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = formatDisplayIndonesianDate(selectedDate),
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = RevoraGreenEnd
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Month navigation row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onPreviousMonth,
-                    enabled = canGoPrevious,
-                    modifier = Modifier.size(34.dp)
+                // Popup Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_chevron_right),
-                        contentDescription = "Bulan Sebelumnya",
-                        tint = if (canGoPrevious) ArenovaDarkText else Color(0xFFCBD5E1),
-                        modifier = Modifier
-                            .size(18.dp)
-                            .rotate(180f)
-                    )
-                }
-
-                Text(
-                    text = monthTitle,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ArenovaDarkText
-                )
-
-                IconButton(
-                    onClick = onNextMonth,
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_chevron_right),
-                        contentDescription = "Bulan Berikutnya",
-                        tint = ArenovaDarkText,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Weekday labels
-            Row(modifier = Modifier.fillMaxWidth()) {
-                IndonesianCalendarWeekDays.forEach { dayLabel ->
                     Text(
-                        text = dayLabel,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ArenovaSubtitleGray,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f)
+                        text = "Pilih Tanggal",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ArenovaDarkText
                     )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Day grid
-            val weeks = calendarCells.chunked(7)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                weeks.forEach { week ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(28.dp)
                     ) {
-                        week.forEach { cellDate ->
-                            if (cellDate == null) {
-                                Spacer(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1f)
-                                )
-                            } else {
-                                val isDisabled = cellDate.isBefore(minDate)
-                                val isSelected = cellDate == selectedDate
-                                val isToday = cellDate == minDate
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_close),
+                            contentDescription = "Tutup",
+                            tint = ArenovaSubtitleGray,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
 
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(1f)
-                                        .padding(2.dp)
-                                        .clip(CircleShape)
-                                        .then(
-                                            when {
-                                                isSelected -> Modifier.background(brush = RevoraGreenGradient)
-                                                isToday -> Modifier
-                                                    .background(RevoraGreenSoftBg, CircleShape)
-                                                    .border(1.dp, RevoraGreenPrimary, CircleShape)
-                                                else -> Modifier
-                                            }
-                                        )
-                                        .clickable(enabled = !isDisabled) {
-                                            onDateClick(cellDate)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = cellDate.dayOfMonth.toString(),
-                                        fontSize = 13.sp,
-                                        fontWeight = when {
-                                            isSelected || isToday -> FontWeight.Bold
-                                            else -> FontWeight.Medium
-                                        },
-                                        color = when {
-                                            isSelected -> Color.White
-                                            isDisabled -> Color(0xFFCBD5E1)
-                                            isToday -> RevoraGreenEnd
-                                            else -> ArenovaDarkText
-                                        }
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Month navigation row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            val prev = displayedMonth.minusMonths(1)
+                            if (prev >= YearMonth.from(minDate)) {
+                                displayedMonth = prev
+                            }
+                        },
+                        enabled = canGoPrevious,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_chevron_right),
+                            contentDescription = "Bulan Sebelumnya",
+                            tint = if (canGoPrevious) ArenovaDarkText else Color(0xFFCBD5E1),
+                            modifier = Modifier
+                                .size(16.dp)
+                                .rotate(180f)
+                        )
+                    }
+
+                    Text(
+                        text = monthTitle,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ArenovaDarkText
+                    )
+
+                    IconButton(
+                        onClick = { displayedMonth = displayedMonth.plusMonths(1) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_chevron_right),
+                            contentDescription = "Bulan Berikutnya",
+                            tint = ArenovaDarkText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Weekday labels
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    IndonesianCalendarWeekDays.forEach { dayLabel ->
+                        Text(
+                            text = dayLabel,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ArenovaSubtitleGray,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Compact Day grid
+                val weeks = calendarCells.chunked(7)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    weeks.forEach { week ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            week.forEach { cellDate ->
+                                if (cellDate == null) {
+                                    Spacer(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(34.dp)
                                     )
+                                } else {
+                                    val isDisabled = cellDate.isBefore(minDate)
+                                    val isSelected = cellDate == selectedDate
+                                    val isToday = cellDate == minDate
+
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(34.dp)
+                                            .padding(horizontal = 2.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(CircleShape)
+                                                .then(
+                                                    when {
+                                                        isSelected -> Modifier.background(brush = RevoraGreenGradient)
+                                                        isToday -> Modifier
+                                                            .background(RevoraGreenSoftBg, CircleShape)
+                                                            .border(1.dp, RevoraGreenPrimary, CircleShape)
+                                                        else -> Modifier
+                                                    }
+                                                )
+                                                .clickable(enabled = !isDisabled) {
+                                                    onDateSelected(cellDate)
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = cellDate.dayOfMonth.toString(),
+                                                fontSize = 12.5.sp,
+                                                fontWeight = when {
+                                                    isSelected || isToday -> FontWeight.Bold
+                                                    else -> FontWeight.Medium
+                                                },
+                                                color = when {
+                                                    isSelected -> Color.White
+                                                    isDisabled -> Color(0xFFCBD5E1)
+                                                    isToday -> RevoraGreenEnd
+                                                    else -> ArenovaDarkText
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = Color(0xFFF1F5F9), thickness = 1.dp)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = resetLabel,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RevoraGreenEnd,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onDateSelected(minDate) }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+
+                    Text(
+                        text = "Tutup",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = ArenovaSubtitleGray,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onDismiss() }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
                 }
             }
         }
@@ -1118,7 +1313,7 @@ private fun ScheduleBottomBar(
 fun ScheduleSelectionScreenPreview() {
     ArenovaTheme {
         ScheduleSelectionScreen(
-            bookedHours = setOf(10, 15, 19)
+            bookedHours = setOf(17)
         )
     }
 }
