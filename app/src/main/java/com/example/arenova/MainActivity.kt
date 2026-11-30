@@ -1,5 +1,6 @@
 package com.example.arenova
 
+import android.net.Uri
 import android.os.Bundle
 import android.util.Patterns
 import android.widget.Toast
@@ -18,9 +19,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.arenova.data.model.BookingHistoryItem
 import com.example.arenova.data.model.BookingStatus
+import com.example.arenova.data.model.QrisGenerator
+import com.example.arenova.data.model.QrisTransaction
 import com.example.arenova.data.model.UserModel
 import com.example.arenova.data.model.defaultBookingHistoryList
 import com.example.arenova.data.repository.BookingRepository
+import com.example.arenova.data.repository.UserRepository
 import com.example.arenova.ui.screens.ArenovaSplashScreen
 import com.example.arenova.ui.screens.BadmintonListScreen
 import com.example.arenova.ui.screens.BookingHistoryScreen
@@ -44,6 +48,7 @@ import com.example.arenova.ui.screens.ProfileScreen
 import com.example.arenova.ui.screens.RegisterScreen
 import com.example.arenova.ui.screens.RegisterSuccessScreen
 import com.example.arenova.ui.screens.ResetPasswordScreen
+import com.example.arenova.ui.screens.ScanQrisScreen
 import com.example.arenova.ui.screens.ScheduleSelectionScreen
 import com.example.arenova.ui.screens.SettingsScreen
 import com.example.arenova.ui.screens.TermsAndConditionsScreen
@@ -71,6 +76,7 @@ enum class ArenovaScreen {
     COURT_DETAIL,
     SCHEDULE_SELECTION,
     PAYMENT_METHOD,
+    SCAN_QRIS,
     BOOKING_HISTORY,
     PROFILE,
     EDIT_PROFILE,
@@ -93,8 +99,18 @@ class MainActivity : ComponentActivity() {
                 var bookingDate by remember { mutableStateOf("01 Jan 2026") }
                 var bookingTimeSlot by remember { mutableStateOf("15:00 - 16:00") }
                 var bookingTotalPrice by remember { mutableStateOf("Rp 100.000") }
+                var pendingQrisTransaction by remember { mutableStateOf<QrisTransaction?>(null) }
                 var bookingHistoryList by remember { mutableStateOf(defaultBookingHistoryList()) }
                 var currentUserName by remember { mutableStateOf("Angga Dwi Saputro") }
+                var currentUserEmail by remember { mutableStateOf("") }
+                var currentUserPhotoUrl by remember { mutableStateOf("") }
+                var isBookingReminderEnabled by remember { mutableStateOf(true) }
+                var isPromoInfoEnabled by remember { mutableStateOf(false) }
+                var selectedProfilePhotoUri by remember { mutableStateOf<Uri?>(null) }
+                var isUploadingProfilePhoto by remember { mutableStateOf(false) }
+                var isSavingProfile by remember { mutableStateOf(false) }
+                var editProfileSuccessMsg by remember { mutableStateOf<String?>(null) }
+                var editProfileErrorMsg by remember { mutableStateOf<String?>(null) }
                 var registeredEmail by remember { mutableStateOf("") }
                 var registeredPassword by remember { mutableStateOf("") }
                 var resetEmailTarget by remember { mutableStateOf("user@email.com") }
@@ -104,6 +120,37 @@ class MainActivity : ComponentActivity() {
                 var isRegisterFailed by remember { mutableStateOf(false) }
                 var isRegisterLoading by remember { mutableStateOf(false) }
                 var registerErrorMessage by remember { mutableStateOf("Gagal melakukan registrasi") }
+
+                fun currentUid(): String = try {
+                    FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+                } catch (_: Exception) {
+                    ""
+                }
+
+                fun createBookingItem(
+                    docId: String,
+                    bookingCode: String,
+                    status: BookingStatus,
+                    paymentMethodTitle: String
+                ): BookingHistoryItem {
+                    val formattedSlot = bookingTimeSlot
+                        .replace("WIB", "")
+                        .replace(":", ".")
+                        .replace(" - ", "–")
+                        .trim()
+                    return BookingHistoryItem(
+                        id = docId,
+                        userId = currentUid(),
+                        bookingCode = bookingCode,
+                        courtName = selectedCourtDetail.name.ifBlank { "Lapangan A" },
+                        sportType = selectedCourtDetail.sportType.ifBlank { "Badminton" },
+                        date = bookingDate,
+                        timeSlot = formattedSlot,
+                        status = status,
+                        totalPrice = bookingTotalPrice,
+                        paymentMethod = paymentMethodTitle
+                    )
+                }
 
                 fun navigateByDashboardTab(tab: DashboardTab) {
                     currentScreen = when (tab) {
@@ -118,6 +165,19 @@ class MainActivity : ComponentActivity() {
                         FirebaseAuth.getInstance().signOut()
                     } catch (_: Exception) {
                     }
+                    currentUserName = "Angga Dwi Saputro"
+                    currentUserEmail = ""
+                    currentUserPhotoUrl = ""
+                    registeredEmail = ""
+                    registeredPassword = ""
+                    isBookingReminderEnabled = true
+                    isPromoInfoEnabled = false
+                    selectedProfilePhotoUri = null
+                    isUploadingProfilePhoto = false
+                    isSavingProfile = false
+                    editProfileSuccessMsg = null
+                    editProfileErrorMsg = null
+                    pendingQrisTransaction = null
                     isLoginFailed = false
                     isLoginLoading = false
                     currentScreen = ArenovaScreen.LOGIN
@@ -126,6 +186,25 @@ class MainActivity : ComponentActivity() {
                         "Berhasil keluar dari akun",
                         Toast.LENGTH_SHORT
                     ).show()
+                }
+
+                fun syncUserProfileFromFirestore(uid: String) {
+                    if (uid.isBlank()) return
+                    UserRepository.fetchUserProfile(uid) { userModel ->
+                        if (userModel != null) {
+                            if (userModel.fullName.isNotBlank()) {
+                                currentUserName = userModel.fullName
+                            }
+                            if (userModel.email.isNotBlank()) {
+                                currentUserEmail = userModel.email
+                            }
+                            if (userModel.photoUrl.isNotBlank()) {
+                                currentUserPhotoUrl = userModel.photoUrl
+                            }
+                            isBookingReminderEnabled = userModel.isBookingReminderEnabled
+                            isPromoInfoEnabled = userModel.isPromoInfoEnabled
+                        }
+                    }
                 }
 
                 Crossfade(
@@ -164,27 +243,18 @@ class MainActivity : ComponentActivity() {
                                         return@LoginScreen
                                     }
 
-                                    val isValidRegistered = registeredEmail.isNotBlank() &&
-                                            trimmedEmail.equals(registeredEmail.trim(), ignoreCase = true) &&
-                                            trimmedPass == registeredPassword
                                     val isDemoAdmin = trimmedEmail.equals("admin@arenova.id", ignoreCase = true) &&
                                             (trimmedPass == "123456" || trimmedPass == "admin123")
                                     val isDemoUser = trimmedEmail.equals("user@arenova.id", ignoreCase = true) &&
                                             trimmedPass == "123456"
 
-                                    if (isValidRegistered || isDemoAdmin || isDemoUser) {
+                                    if (isDemoAdmin || isDemoUser) {
                                         isLoginFailed = false
-                                        currentUserName = when {
-                                            isDemoAdmin -> "Admin Arenova"
-                                            isDemoUser -> "User Demo"
-                                            currentUserName.isNotBlank() -> currentUserName
-                                            else -> trimmedEmail.substringBefore("@")
-                                                .replace(".", " ")
-                                                .split(" ")
-                                                .joinToString(" ") { word ->
-                                                    word.replaceFirstChar { char -> char.uppercase() }
-                                                }
-                                        }
+                                        currentUserName = if (isDemoAdmin) "Admin Arenova" else "User Demo"
+                                        currentUserEmail = trimmedEmail
+                                        currentUserPhotoUrl = ""
+                                        isBookingReminderEnabled = true
+                                        isPromoInfoEnabled = false
 
                                         Toast.makeText(
                                             context,
@@ -214,17 +284,13 @@ class MainActivity : ComponentActivity() {
                                                         .joinToString(" ") { word -> word.replaceFirstChar { char -> char.uppercase() } }
 
                                                     currentUserName = if (!displayName.isNullOrBlank()) displayName else fallbackName
+                                                    currentUserEmail = firebaseUser?.email ?: trimmedEmail
+                                                    currentUserPhotoUrl = firebaseUser?.photoUrl?.toString().orEmpty()
+                                                    isBookingReminderEnabled = true
+                                                    isPromoInfoEnabled = false
 
                                                     if (uid != null) {
-                                                        try {
-                                                            FirebaseFirestore.getInstance().collection("users").document(uid).get()
-                                                                .addOnSuccessListener { doc ->
-                                                                    val nameInDb = doc.getString("fullName")
-                                                                    if (!nameInDb.isNullOrBlank()) {
-                                                                        currentUserName = nameInDb
-                                                                    }
-                                                                }
-                                                        } catch (_: Exception) {}
+                                                        syncUserProfileFromFirestore(uid)
                                                     }
 
                                                     Toast.makeText(
@@ -313,6 +379,9 @@ class MainActivity : ComponentActivity() {
                                                         uid = uid,
                                                         fullName = trimmedNama,
                                                         email = trimmedEmail,
+                                                        photoUrl = "",
+                                                        isBookingReminderEnabled = true,
+                                                        isPromoInfoEnabled = false,
                                                         role = "member",
                                                         arenaPoints = 250,
                                                         totalMatches = 0,
@@ -329,6 +398,10 @@ class MainActivity : ComponentActivity() {
                                                                 registeredEmail = trimmedEmail
                                                                 registeredPassword = trimmedPass
                                                                 currentUserName = trimmedNama
+                                                                currentUserEmail = trimmedEmail
+                                                                currentUserPhotoUrl = ""
+                                                                isBookingReminderEnabled = true
+                                                                isPromoInfoEnabled = false
 
                                                                 Toast.makeText(
                                                                     context,
@@ -345,6 +418,10 @@ class MainActivity : ComponentActivity() {
                                                         registeredEmail = trimmedEmail
                                                         registeredPassword = trimmedPass
                                                         currentUserName = trimmedNama
+                                                        currentUserEmail = trimmedEmail
+                                                        currentUserPhotoUrl = ""
+                                                        isBookingReminderEnabled = true
+                                                        isPromoInfoEnabled = false
                                                         currentScreen = ArenovaScreen.REGISTER_SUCCESS
                                                     }
                                                 } else {
@@ -842,40 +919,77 @@ class MainActivity : ComponentActivity() {
                                 onProfileClick = {
                                     currentScreen = ArenovaScreen.PROFILE
                                 },
+                                onProceedQris = {
+                                    pendingQrisTransaction = QrisGenerator.createTransaction(
+                                        courtName = selectedCourtDetail.name,
+                                        courtTag = selectedCourtDetail.courtTag,
+                                        amountText = bookingTotalPrice
+                                    )
+                                    currentScreen = ArenovaScreen.SCAN_QRIS
+                                },
                                 onPaymentSuccess = { method ->
-                                    val uid = try {
-                                        FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-                                    } catch (_: Exception) {
-                                        ""
-                                    }
                                     val docId = "bk_${System.currentTimeMillis()}"
-                                    val formattedSlot = bookingTimeSlot
-                                        .replace("WIB", "")
-                                        .replace(":", ".")
-                                        .replace(" - ", "–")
-                                        .trim()
                                     val newStatus = if (method == PaymentMethodType.CASH) {
                                         BookingStatus.MENUNGGU
                                     } else {
                                         BookingStatus.TERKONFIRMASI
                                     }
-                                    val newItem = BookingHistoryItem(
-                                        id = docId,
-                                        userId = uid,
+                                    val newItem = createBookingItem(
+                                        docId = docId,
                                         bookingCode = "ARN-${System.currentTimeMillis().toString().takeLast(6)}",
-                                        courtName = selectedCourtDetail.name.ifBlank { "Lapangan A" },
-                                        sportType = selectedCourtDetail.sportType.ifBlank { "Badminton" },
-                                        date = bookingDate,
-                                        timeSlot = formattedSlot,
                                         status = newStatus,
-                                        totalPrice = bookingTotalPrice,
-                                        paymentMethod = method.title
+                                        paymentMethodTitle = method.title
                                     )
                                     bookingHistoryList = listOf(newItem) + bookingHistoryList
                                     BookingRepository.saveBooking(newItem)
                                     Toast.makeText(
                                         context,
                                         "Pembayaran via ${method.title} berhasil dikonfirmasi! Booking Anda telah aktif.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    currentScreen = ArenovaScreen.BOOKING_HISTORY
+                                }
+                            )
+                        }
+
+                        ArenovaScreen.SCAN_QRIS -> {
+                            val activeTx = pendingQrisTransaction ?: QrisGenerator.createTransaction(
+                                courtName = selectedCourtDetail.name,
+                                courtTag = selectedCourtDetail.courtTag,
+                                amountText = bookingTotalPrice
+                            )
+                            ScanQrisScreen(
+                                transaction = activeTx,
+                                onBackClick = {
+                                    pendingQrisTransaction = null
+                                    currentScreen = ArenovaScreen.PAYMENT_METHOD
+                                },
+                                onHelpClick = {
+                                    previousScreen = ArenovaScreen.SCAN_QRIS
+                                    currentScreen = ArenovaScreen.HELP
+                                },
+                                onProfileClick = {
+                                    currentScreen = ArenovaScreen.PROFILE
+                                },
+                                onChangeMethodClick = {
+                                    pendingQrisTransaction = null
+                                    currentScreen = ArenovaScreen.PAYMENT_METHOD
+                                },
+                                onQrScanned = { _ ->
+                                    val confirmedItem = createBookingItem(
+                                        docId = activeTx.bookingId,
+                                        bookingCode = activeTx.bookingCode,
+                                        status = BookingStatus.TERKONFIRMASI,
+                                        paymentMethodTitle = PaymentMethodType.QRIS.title
+                                    )
+                                    if (bookingHistoryList.none { it.id == confirmedItem.id }) {
+                                        bookingHistoryList = listOf(confirmedItem) + bookingHistoryList
+                                    }
+                                    BookingRepository.saveBooking(confirmedItem)
+                                    pendingQrisTransaction = null
+                                    Toast.makeText(
+                                        context,
+                                        "QRIS berhasil dipindai! Pembayaran terkonfirmasi & booking Anda telah aktif.",
                                         Toast.LENGTH_LONG
                                     ).show()
                                     currentScreen = ArenovaScreen.BOOKING_HISTORY
@@ -919,21 +1033,35 @@ class MainActivity : ComponentActivity() {
                         }
 
                         ArenovaScreen.PROFILE -> {
-                            val activeEmail = try {
-                                val fbEmail = FirebaseAuth.getInstance().currentUser?.email
-                                if (!fbEmail.isNullOrBlank()) fbEmail else registeredEmail.ifBlank { "user@email.com" }
-                            } catch (_: Exception) {
-                                registeredEmail.ifBlank { "user@email.com" }
+                            LaunchedEffect(Unit) {
+                                val uid = try {
+                                    FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+                                } catch (_: Exception) {
+                                    ""
+                                }
+                                syncUserProfileFromFirestore(uid)
+                            }
+
+                            val activeEmail = currentUserEmail.ifBlank {
+                                try {
+                                    FirebaseAuth.getInstance().currentUser?.email.orEmpty()
+                                } catch (_: Exception) {
+                                    ""
+                                }.ifBlank { registeredEmail.ifBlank { "user@email.com" } }
                             }
 
                             ProfileScreen(
                                 userName = currentUserName,
                                 userEmail = activeEmail,
+                                userPhotoUrl = currentUserPhotoUrl,
                                 activeBookingCount = bookingHistoryList.count { it.status.isActive },
                                 onBackClick = {
                                     currentScreen = ArenovaScreen.DASHBOARD
                                 },
                                 onEditProfileClick = {
+                                    editProfileSuccessMsg = null
+                                    editProfileErrorMsg = null
+                                    selectedProfilePhotoUri = null
                                     currentScreen = ArenovaScreen.EDIT_PROFILE
                                 },
                                 onBookingHistoryClick = {
@@ -943,6 +1071,9 @@ class MainActivity : ComponentActivity() {
                                     currentScreen = ArenovaScreen.SETTINGS
                                 },
                                 onChangePhotoClick = {
+                                    editProfileSuccessMsg = null
+                                    editProfileErrorMsg = null
+                                    selectedProfilePhotoUri = null
                                     currentScreen = ArenovaScreen.EDIT_PROFILE
                                 },
                                 onLogoutClick = {
@@ -953,17 +1084,40 @@ class MainActivity : ComponentActivity() {
                         }
 
                         ArenovaScreen.EDIT_PROFILE -> {
-                            val activeEmail = try {
-                                val fbEmail = FirebaseAuth.getInstance().currentUser?.email
-                                if (!fbEmail.isNullOrBlank()) fbEmail else registeredEmail.ifBlank { "user@email.com" }
-                            } catch (_: Exception) {
-                                registeredEmail.ifBlank { "user@email.com" }
+                            LaunchedEffect(Unit) {
+                                val uid = try {
+                                    FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+                                } catch (_: Exception) {
+                                    ""
+                                }
+                                syncUserProfileFromFirestore(uid)
+                            }
+
+                            val activeEmail = currentUserEmail.ifBlank {
+                                try {
+                                    FirebaseAuth.getInstance().currentUser?.email.orEmpty()
+                                } catch (_: Exception) {
+                                    ""
+                                }.ifBlank { registeredEmail.ifBlank { "user@email.com" } }
                             }
 
                             EditProfileScreen(
                                 userName = currentUserName,
                                 userEmail = activeEmail,
+                                userPhotoUrl = currentUserPhotoUrl,
+                                selectedPhotoUri = selectedProfilePhotoUri,
+                                isSaving = isSavingProfile,
+                                isUploadingPhoto = isUploadingProfilePhoto,
+                                saveSuccessMessage = editProfileSuccessMsg,
+                                saveErrorMessage = editProfileErrorMsg,
+                                onClearMessages = {
+                                    editProfileSuccessMsg = null
+                                    editProfileErrorMsg = null
+                                },
                                 onBackClick = {
+                                    editProfileSuccessMsg = null
+                                    editProfileErrorMsg = null
+                                    selectedProfilePhotoUri = null
                                     currentScreen = ArenovaScreen.PROFILE
                                 },
                                 onNotificationClick = {
@@ -976,61 +1130,91 @@ class MainActivity : ComponentActivity() {
                                 onSettingsClick = {
                                     currentScreen = ArenovaScreen.SETTINGS
                                 },
-                                onChangePhotoClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Fitur ubah foto profil",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                onPhotoSelected = { uri ->
+                                    selectedProfilePhotoUri = uri
+                                    val uid = try {
+                                        FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+                                    } catch (_: Exception) {
+                                        ""
+                                    }
+                                    if (uid.isBlank()) {
+                                        editProfileErrorMsg = "Masuk dengan akun terdaftar untuk mengunggah foto profil ke Firebase"
+                                        Toast.makeText(
+                                            context,
+                                            editProfileErrorMsg,
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    } else {
+                                        isUploadingProfilePhoto = true
+                                        editProfileErrorMsg = null
+                                        editProfileSuccessMsg = null
+                                        UserRepository.uploadProfilePhoto(
+                                            context = context,
+                                            uid = uid,
+                                            imageUri = uri
+                                        ) { success, downloadUrl, errorMsg ->
+                                            isUploadingProfilePhoto = false
+                                            if (success && !downloadUrl.isNullOrBlank()) {
+                                                currentUserPhotoUrl = downloadUrl
+                                                selectedProfilePhotoUri = null
+                                                editProfileSuccessMsg = "Foto profil berhasil diperbarui"
+                                                Toast.makeText(
+                                                    context,
+                                                    "Foto profil berhasil diunggah",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            } else {
+                                                editProfileErrorMsg = errorMsg ?: "Gagal mengunggah foto profil"
+                                                Toast.makeText(
+                                                    context,
+                                                    editProfileErrorMsg,
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        }
+                                    }
                                 },
                                 onSaveClick = { newName, newEmail, newPassword ->
                                     val trimmedName = newName.trim()
                                     val trimmedEmail = newEmail.trim()
                                     val trimmedPassword = newPassword.trim()
 
-                                    if (trimmedName.isNotBlank()) {
-                                        currentUserName = trimmedName
-                                    }
-                                    if (trimmedEmail.isNotBlank()) {
-                                        registeredEmail = trimmedEmail
-                                    }
-                                    if (trimmedPassword.isNotBlank()) {
-                                        registeredPassword = trimmedPassword
-                                    }
+                                    isSavingProfile = true
+                                    editProfileErrorMsg = null
+                                    editProfileSuccessMsg = null
 
-                                    try {
-                                        val user = FirebaseAuth.getInstance().currentUser
-                                        if (user != null) {
+                                    UserRepository.updateUserProfile(
+                                        fullName = trimmedName,
+                                        email = trimmedEmail,
+                                        newPassword = trimmedPassword
+                                    ) { success, message ->
+                                        isSavingProfile = false
+                                        if (success) {
                                             if (trimmedName.isNotBlank()) {
-                                                val profileUpdates = UserProfileChangeRequest.Builder()
-                                                    .setDisplayName(trimmedName)
-                                                    .build()
-                                                user.updateProfile(profileUpdates)
+                                                currentUserName = trimmedName
+                                            }
+                                            if (trimmedEmail.isNotBlank()) {
+                                                currentUserEmail = trimmedEmail
+                                                registeredEmail = trimmedEmail
                                             }
                                             if (trimmedPassword.isNotBlank()) {
-                                                user.updatePassword(trimmedPassword)
+                                                registeredPassword = trimmedPassword
                                             }
-                                            val updates = mutableMapOf<String, Any>()
-                                            if (trimmedName.isNotBlank()) updates["fullName"] = trimmedName
-                                            if (trimmedEmail.isNotBlank()) updates["email"] = trimmedEmail
-                                            if (updates.isNotEmpty()) {
-                                                FirebaseFirestore.getInstance()
-                                                    .collection("users")
-                                                    .document(user.uid)
-                                                    .update(updates)
-                                            }
-                                        }
-                                    } catch (_: Exception) {}
-
-                                    Toast.makeText(
-                                        context,
-                                        if (trimmedPassword.isNotBlank()) {
-                                            "Profil dan sandi berhasil diperbarui"
+                                            editProfileSuccessMsg = message
+                                            Toast.makeText(
+                                                context,
+                                                message,
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         } else {
-                                            "Profil berhasil diperbarui"
-                                        },
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                            editProfileErrorMsg = message
+                                            Toast.makeText(
+                                                context,
+                                                message,
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
                                 },
                                 onLogoutClick = {
                                     logoutToLogin()
@@ -1040,7 +1224,64 @@ class MainActivity : ComponentActivity() {
                         }
 
                         ArenovaScreen.SETTINGS -> {
+                            LaunchedEffect(Unit) {
+                                val uid = try {
+                                    FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+                                } catch (_: Exception) {
+                                    ""
+                                }
+                                syncUserProfileFromFirestore(uid)
+                            }
+
                             SettingsScreen(
+                                isBookingReminderEnabled = isBookingReminderEnabled,
+                                isPromoInfoEnabled = isPromoInfoEnabled,
+                                onBookingReminderChange = { enabled ->
+                                    isBookingReminderEnabled = enabled
+                                    val uid = try {
+                                        FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+                                    } catch (_: Exception) {
+                                        ""
+                                    }
+                                    if (uid.isNotBlank()) {
+                                        UserRepository.updateNotificationSetting(
+                                            uid = uid,
+                                            field = "isBookingReminderEnabled",
+                                            enabled = enabled
+                                        ) { success, err ->
+                                            if (!success && !err.isNullOrBlank()) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "Gagal menyimpan pengaturan: $err",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                },
+                                onPromoInfoChange = { enabled ->
+                                    isPromoInfoEnabled = enabled
+                                    val uid = try {
+                                        FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+                                    } catch (_: Exception) {
+                                        ""
+                                    }
+                                    if (uid.isNotBlank()) {
+                                        UserRepository.updateNotificationSetting(
+                                            uid = uid,
+                                            field = "isPromoInfoEnabled",
+                                            enabled = enabled
+                                        ) { success, err ->
+                                            if (!success && !err.isNullOrBlank()) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "Gagal menyimpan pengaturan: $err",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                },
                                 onBackClick = {
                                     currentScreen = ArenovaScreen.PROFILE
                                 },

@@ -116,6 +116,7 @@ fun PaymentMethodScreen(
     onBackClick: () -> Unit = {},
     onHelpClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
+    onProceedQris: () -> Unit = {},
     onPaymentSuccess: (method: PaymentMethodType) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -168,7 +169,11 @@ fun PaymentMethodScreen(
             PaymentBottomBar(
                 selectedMethod = selectedMethod,
                 onLanjutkanClick = {
-                    showSuccessDialog = true
+                    if (selectedMethod == PaymentMethodType.QRIS) {
+                        onProceedQris()
+                    } else {
+                        showSuccessDialog = true
+                    }
                 }
             )
         }

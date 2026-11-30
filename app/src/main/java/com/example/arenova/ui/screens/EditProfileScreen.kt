@@ -1,12 +1,16 @@
 package com.example.arenova.ui.screens
 
+import android.net.Uri
+import android.util.Patterns
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +37,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -55,7 +60,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +72,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.arenova.R
+import com.example.arenova.ui.components.ProfileAvatarImage
 import com.example.arenova.ui.theme.ArenovaBorderGray
 import com.example.arenova.ui.theme.ArenovaDarkText
 import com.example.arenova.ui.theme.ArenovaErrorLightBg
@@ -90,10 +95,18 @@ fun EditProfileScreen(
     modifier: Modifier = Modifier,
     userName: String = "Angga Dwi Saputro",
     userEmail: String = "user@email.com",
+    userPhotoUrl: String = "",
+    selectedPhotoUri: Uri? = null,
+    isSaving: Boolean = false,
+    isUploadingPhoto: Boolean = false,
     initialShowSuccess: Boolean = false,
+    saveSuccessMessage: String? = null,
+    saveErrorMessage: String? = null,
+    onClearMessages: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
+    onPhotoSelected: (Uri) -> Unit = {},
     onChangePhotoClick: () -> Unit = {},
     onSaveClick: (name: String, email: String, newPassword: String) -> Unit = { _, _, _ -> },
     onLogoutClick: () -> Unit = {},
@@ -106,15 +119,54 @@ fun EditProfileScreen(
     var showSuccessBanner by remember { mutableStateOf(initialShowSuccess) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val isNameError = errorMessage == "Nama tidak boleh kosong" && nameState.isBlank()
-    val isEmailError = errorMessage == "Email tidak boleh kosong" && emailState.isBlank()
-    val isPasswordError = errorMessage == "Sandi minimal 6 karakter" &&
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            onPhotoSelected(uri)
+        }
+    }
+
+    LaunchedEffect(userName) {
+        if (userName.isNotBlank()) {
+            nameState = userName
+        }
+    }
+
+    LaunchedEffect(userEmail) {
+        if (userEmail.isNotBlank()) {
+            emailState = userEmail
+        }
+    }
+
+    LaunchedEffect(saveSuccessMessage) {
+        if (!saveSuccessMessage.isNullOrBlank()) {
+            showSuccessBanner = true
+            errorMessage = null
+            passwordState = ""
+        }
+    }
+
+    LaunchedEffect(saveErrorMessage) {
+        if (!saveErrorMessage.isNullOrBlank()) {
+            errorMessage = saveErrorMessage
+            showSuccessBanner = false
+        }
+    }
+
+    val displayedError = errorMessage ?: saveErrorMessage
+    val displayedSuccessText = saveSuccessMessage ?: "Profil berhasil diperbarui"
+    val isNameError = displayedError == "Nama tidak boleh kosong" && nameState.isBlank()
+    val isEmailError = (displayedError == "Email tidak boleh kosong" && emailState.isBlank()) ||
+            (displayedError == "Format email tidak valid" &&
+                    !Patterns.EMAIL_ADDRESS.matcher(emailState.trim()).matches())
+    val isPasswordError = displayedError == "Sandi minimal 6 karakter" &&
             passwordState.isNotBlank() && passwordState.trim().length < 6
 
     val scrollState = rememberScrollState()
 
-    LaunchedEffect(showSuccessBanner, errorMessage) {
-        if (showSuccessBanner || errorMessage != null) {
+    LaunchedEffect(showSuccessBanner, displayedError) {
+        if (showSuccessBanner || displayedError != null) {
             scrollState.animateScrollTo(0)
         }
     }
@@ -236,7 +288,7 @@ fun EditProfileScreen(
             // 2. BANNER NOTIFIKASI ERROR VALIDASI
             // ==========================================
             AnimatedVisibility(
-                visible = errorMessage != null,
+                visible = displayedError != null,
                 enter = fadeIn(),
                 exit = fadeOut()
             ) {
@@ -276,7 +328,7 @@ fun EditProfileScreen(
                             Spacer(modifier = Modifier.width(12.dp))
 
                             Text(
-                                text = errorMessage.orEmpty(),
+                                text = displayedError.orEmpty(),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = ArenovaErrorRed
@@ -290,7 +342,10 @@ fun EditProfileScreen(
                             modifier = Modifier
                                 .size(18.dp)
                                 .clip(CircleShape)
-                                .clickable { errorMessage = null }
+                                .clickable {
+                                    errorMessage = null
+                                    onClearMessages()
+                                }
                         )
                     }
                 }
@@ -300,7 +355,7 @@ fun EditProfileScreen(
             // 3. BANNER NOTIFIKASI SUKSES
             // ==========================================
             AnimatedVisibility(
-                visible = showSuccessBanner && errorMessage == null,
+                visible = showSuccessBanner && displayedError == null,
                 enter = fadeIn(),
                 exit = fadeOut()
             ) {
@@ -333,7 +388,7 @@ fun EditProfileScreen(
                             Spacer(modifier = Modifier.width(10.dp))
 
                             Text(
-                                text = "Profil berhasil diperbarui",
+                                text = displayedSuccessText,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = RevoraGreenEnd
@@ -347,7 +402,10 @@ fun EditProfileScreen(
                             modifier = Modifier
                                 .size(18.dp)
                                 .clip(CircleShape)
-                                .clickable { showSuccessBanner = false }
+                                .clickable {
+                                    showSuccessBanner = false
+                                    onClearMessages()
+                                }
                         )
                     }
                 }
@@ -358,14 +416,24 @@ fun EditProfileScreen(
             // ==========================================
             // 4. FOTO PROFIL DENGAN BADGE KAMERA
             // ==========================================
+            val triggerPhotoPicker = {
+                if (!isUploadingPhoto) {
+                    onChangePhotoClick()
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                }
+            }
+
             Box(
                 contentAlignment = Alignment.BottomEnd,
                 modifier = Modifier.size(100.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_badminton1),
+                ProfileAvatarImage(
+                    photoUrl = userPhotoUrl,
+                    localUri = selectedPhotoUri,
+                    isUploading = isUploadingPhoto,
                     contentDescription = "Foto Profil",
-                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(100.dp)
                         .clip(CircleShape)
@@ -374,7 +442,7 @@ fun EditProfileScreen(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { onChangePhotoClick() }
+                        ) { triggerPhotoPicker() }
                 )
 
                 Box(
@@ -389,7 +457,7 @@ fun EditProfileScreen(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { onChangePhotoClick() },
+                        ) { triggerPhotoPicker() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -645,18 +713,23 @@ fun EditProfileScreen(
                             errorMessage = "Email tidak boleh kosong"
                             showSuccessBanner = false
                         }
+                        !Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches() -> {
+                            errorMessage = "Format email tidak valid"
+                            showSuccessBanner = false
+                        }
                         trimmedPassword.isNotBlank() && trimmedPassword.length < 6 -> {
                             errorMessage = "Sandi minimal 6 karakter"
                             showSuccessBanner = false
                         }
                         else -> {
                             errorMessage = null
-                            showSuccessBanner = true
-                            passwordState = ""
+                            showSuccessBanner = false
+                            onClearMessages()
                             onSaveClick(trimmedName, trimmedEmail, trimmedPassword)
                         }
                     }
                 },
+                enabled = !isSaving && !isUploadingPhoto,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
@@ -669,7 +742,9 @@ fun EditProfileScreen(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
-                    contentColor = Color.White
+                    contentColor = Color.White,
+                    disabledContainerColor = Color.Transparent,
+                    disabledContentColor = Color.White
                 ),
                 contentPadding = PaddingValues(0.dp)
             ) {
@@ -679,24 +754,45 @@ fun EditProfileScreen(
                         .background(brush = RevoraGreenGradient),
                     contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_save),
-                            contentDescription = "Simpan",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "SIMPAN PERUBAHAN",
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            letterSpacing = 0.6.sp
-                        )
+                    if (isSaving) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "MENYIMPAN...",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                letterSpacing = 0.6.sp
+                            )
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_save),
+                                contentDescription = "Simpan",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "SIMPAN PERUBAHAN",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                letterSpacing = 0.6.sp
+                            )
+                        }
                     }
                 }
             }

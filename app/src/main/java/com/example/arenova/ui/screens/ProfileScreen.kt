@@ -46,6 +46,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.arenova.R
+import com.example.arenova.ui.components.ProfileAvatarImage
 import com.example.arenova.ui.theme.ArenovaDarkText
 import com.example.arenova.ui.theme.ArenovaErrorLightBg
 import com.example.arenova.ui.theme.ArenovaErrorRed
@@ -66,6 +67,7 @@ fun ProfileScreen(
     modifier: Modifier = Modifier,
     userName: String = "Angga Dwi Saputro",
     userEmail: String = "user@email.com",
+    userPhotoUrl: String = "",
     activeBookingCount: Int = 1,
     onBackClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
@@ -194,10 +196,9 @@ fun ProfileScreen(
                 contentAlignment = Alignment.BottomEnd,
                 modifier = Modifier.size(100.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_badminton1),
+                ProfileAvatarImage(
+                    photoUrl = userPhotoUrl,
                     contentDescription = "Foto Profil",
-                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(100.dp)
                         .clip(CircleShape)

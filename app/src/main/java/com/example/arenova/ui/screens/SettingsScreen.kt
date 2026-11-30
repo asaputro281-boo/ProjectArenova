@@ -80,6 +80,10 @@ private val SettingsCardBorder = Color(0xFFF1F5F9)
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
+    isBookingReminderEnabled: Boolean = true,
+    isPromoInfoEnabled: Boolean = false,
+    onBookingReminderChange: (Boolean) -> Unit = {},
+    onPromoInfoChange: (Boolean) -> Unit = {},
     onBackClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onHelpClick: () -> Unit = {},
@@ -90,8 +94,12 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scrollState = rememberScrollState()
 
-    var isBookingReminderEnabled by remember { mutableStateOf(true) }
-    var isPromoInfoEnabled by remember { mutableStateOf(false) }
+    var bookingReminderState by remember(isBookingReminderEnabled) {
+        mutableStateOf(isBookingReminderEnabled)
+    }
+    var promoInfoState by remember(isPromoInfoEnabled) {
+        mutableStateOf(isPromoInfoEnabled)
+    }
 
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
@@ -332,9 +340,10 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
 
                         Switch(
-                            checked = isBookingReminderEnabled,
+                            checked = bookingReminderState,
                             onCheckedChange = { isChecked ->
-                                isBookingReminderEnabled = isChecked
+                                bookingReminderState = isChecked
+                                onBookingReminderChange(isChecked)
                                 Toast.makeText(
                                     context,
                                     if (isChecked) "Pengingat booking diaktifkan" else "Pengingat booking dinonaktifkan",
@@ -410,9 +419,10 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
 
                         Switch(
-                            checked = isPromoInfoEnabled,
+                            checked = promoInfoState,
                             onCheckedChange = { isChecked ->
-                                isPromoInfoEnabled = isChecked
+                                promoInfoState = isChecked
+                                onPromoInfoChange(isChecked)
                                 Toast.makeText(
                                     context,
                                     if (isChecked) "Notifikasi info dan promo diaktifkan" else "Notifikasi info dan promo dinonaktifkan",
