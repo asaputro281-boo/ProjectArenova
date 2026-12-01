@@ -135,7 +135,6 @@ fun ScanQrisScreen(
     transaction: QrisTransaction,
     onBackClick: () -> Unit = {},
     onHelpClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {},
     onChangeMethodClick: () -> Unit = {},
     onQrScanned: (decodedContent: String) -> Unit = {},
     modifier: Modifier = Modifier
@@ -253,7 +252,6 @@ fun ScanQrisScreen(
                 isCameraScannerOpen = false
             },
             onHelpClick = onHelpClick,
-            onProfileClick = onProfileClick,
             modifier = modifier
         )
         return
@@ -277,8 +275,7 @@ fun ScanQrisScreen(
             QrisTopBar(
                 title = "Scan QRIS",
                 onBackClick = onBackClick,
-                onHelpClick = onHelpClick,
-                onProfileClick = onProfileClick
+                onHelpClick = onHelpClick
             )
         }
     ) { innerPadding ->
@@ -737,7 +734,6 @@ private fun QrisTopBar(
     title: String,
     onBackClick: () -> Unit,
     onHelpClick: () -> Unit,
-    onProfileClick: () -> Unit,
     trailingExtra: (@Composable () -> Unit)? = null
 ) {
     Surface(
@@ -792,28 +788,6 @@ private fun QrisTopBar(
                         modifier = Modifier.size(21.dp)
                     )
                 }
-
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(
-                            brush = QrisGreenGradient,
-                            shape = CircleShape
-                        )
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onProfileClick() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_user),
-                        contentDescription = "Profil Pengguna",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
         }
     }
@@ -833,7 +807,6 @@ private fun CameraScannerContent(
     onPickFromGallery: () -> Unit,
     onCloseScanner: () -> Unit,
     onHelpClick: () -> Unit,
-    onProfileClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -844,7 +817,6 @@ private fun CameraScannerContent(
                 title = "Scan Kode QRIS",
                 onBackClick = onCloseScanner,
                 onHelpClick = onHelpClick,
-                onProfileClick = onProfileClick,
                 trailingExtra = if (hasCameraPermission && hasFlashUnit) {
                     {
                         IconButton(

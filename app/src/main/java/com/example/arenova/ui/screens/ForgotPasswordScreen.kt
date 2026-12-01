@@ -373,7 +373,7 @@ fun ForgotPasswordScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Masukkan email anda dan kami akan\nmengirimkan kode verifikasi untuk mengatur\nulang sandi",
+                text = "Masukkan email Anda dan kami akan\nmengirimkan tautan reset untuk mengatur\nulang sandi",
                 fontSize = 13.5.sp,
                 color = ArenovaSubtitleGray,
                 textAlign = TextAlign.Center,

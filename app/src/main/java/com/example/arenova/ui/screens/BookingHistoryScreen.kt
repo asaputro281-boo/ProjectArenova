@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -70,8 +71,8 @@ private val RevoraGreenGradient = Brush.horizontalGradient(
 @Composable
 fun BookingHistoryScreen(
     bookings: List<BookingHistoryItem> = defaultBookingHistoryList(),
+    isLoading: Boolean = false,
     onNotificationClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {},
     onCancelBooking: (BookingHistoryItem) -> Unit = {},
     onTabSelected: (DashboardTab) -> Unit = {},
     modifier: Modifier = Modifier
@@ -160,28 +161,6 @@ fun BookingHistoryScreen(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
-
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .background(
-                                    brush = RevoraGreenGradient,
-                                    shape = CircleShape
-                                )
-                                .clip(CircleShape)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { onProfileClick() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_user),
-                                contentDescription = "Profil",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
                     }
                 }
             }
@@ -189,7 +168,14 @@ fun BookingHistoryScreen(
             // ==========================================
             // 2. DAFTAR KARTU RIWAYAT BOOKING
             // ==========================================
-            if (bookings.isEmpty()) {
+            if (isLoading && bookings.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = RevoraGreenStart)
+                }
+            } else if (bookings.isEmpty()) {
                 BookingHistoryEmptyState(
                     modifier = Modifier
                         .fillMaxSize()

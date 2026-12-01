@@ -73,11 +73,9 @@ enum class DashboardTab {
 fun DashboardScreen(
     userName: String = "Pengguna",
     onCategoryClick: (categoryName: String) -> Unit = {},
-    onCommunityClick: () -> Unit = {},
     onHistoryClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
-    onLogoutClick: () -> Unit = onProfileClick,
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableStateOf(DashboardTab.BERANDA) }
@@ -169,28 +167,6 @@ fun DashboardScreen(
                             contentDescription = "Notifikasi",
                             tint = ArenovaDarkText,
                             modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(
-                                brush = RevoraGreenGradient,
-                                shape = CircleShape
-                            )
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onLogoutClick() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_user),
-                            contentDescription = "Keluar",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }

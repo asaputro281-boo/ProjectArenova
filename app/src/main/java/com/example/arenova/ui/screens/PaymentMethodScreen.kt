@@ -115,7 +115,6 @@ fun PaymentMethodScreen(
     totalPrice: String = "Rp 100.000",
     onBackClick: () -> Unit = {},
     onHelpClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {},
     onProceedQris: () -> Unit = {},
     onPaymentSuccess: (method: PaymentMethodType) -> Unit = {},
     modifier: Modifier = Modifier
@@ -161,8 +160,7 @@ fun PaymentMethodScreen(
                 onHelpClick = {
                     onHelpClick()
                     Toast.makeText(context, "Pusat Bantuan & Pembayaran Arenova", Toast.LENGTH_SHORT).show()
-                },
-                onProfileClick = onProfileClick
+                }
             )
         },
         bottomBar = {
@@ -624,8 +622,7 @@ private fun PaymentRadioButton(isSelected: Boolean) {
 @Composable
 private fun PaymentTopBar(
     onBackClick: () -> Unit,
-    onHelpClick: () -> Unit,
-    onProfileClick: () -> Unit
+    onHelpClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -675,28 +672,6 @@ private fun PaymentTopBar(
                         contentDescription = "Bantuan",
                         tint = ArenovaDarkText,
                         modifier = Modifier.size(21.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(
-                            brush = RevoraGreenGradient,
-                            shape = CircleShape
-                        )
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onProfileClick() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_user),
-                        contentDescription = "Profil Pengguna",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
                     )
                 }
             }

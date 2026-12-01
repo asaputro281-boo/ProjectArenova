@@ -74,56 +74,68 @@ data class BadmintonCourtItem(
 
 @Composable
 fun BadmintonListScreen(
+    remoteCourts: List<CourtDetailItem>? = null,
     onBackClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {},
-    onFilterClick: () -> Unit = {},
-    onSortClick: () -> Unit = {},
     onBookCourtClick: (BadmintonCourtItem) -> Unit = {},
     onTabSelected: (DashboardTab) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableStateOf(DashboardTab.BERANDA) }
 
-    val courts = remember {
-        listOf(
-            BadmintonCourtItem(
-                id = "1",
-                name = "Lapangan 1",
-                imageRating = "4.9",
-                starRating = "4.9",
-                location = "Kebayoran Baru, Jakarta Selatan",
-                price = "Rp 65.000",
-                imageRes = R.drawable.img_badminton
-            ),
-            BadmintonCourtItem(
-                id = "2",
-                name = "Lapangan 2",
-                imageRating = "4.8",
-                starRating = "4.8",
-                location = "Kebayoran Baru, Jakarta Selatan",
-                price = "Rp 55.000",
-                imageRes = R.drawable.img_badminton1
-            ),
-            BadmintonCourtItem(
-                id = "3",
-                name = "Lapangan 3",
-                imageRating = "4.7",
-                starRating = "4.7",
-                location = "Kebayoran Baru, Jakarta Selatan",
-                price = "Rp 50.000",
-                imageRes = R.drawable.img_badminton2
-            ),
-            BadmintonCourtItem(
-                id = "4",
-                name = "Lapangan 4",
-                imageRating = "4.6",
-                starRating = "4.6",
-                location = "Kebayoran Baru, Jakarta Selatan",
-                price = "Rp 40.000",
-                imageRes = R.drawable.img_badminton3
+    val courts = remember(remoteCourts) {
+        if (!remoteCourts.isNullOrEmpty()) {
+            remoteCourts.map {
+                BadmintonCourtItem(
+                    id = it.id,
+                    name = it.name,
+                    imageRating = it.rating,
+                    starRating = it.rating,
+                    location = it.location,
+                    price = it.price,
+                    imageRes = it.imageRes
+                )
+            }
+        } else {
+            listOf(
+                BadmintonCourtItem(
+                    id = "1",
+                    name = "Lapangan 1",
+                    imageRating = "4.9",
+                    starRating = "4.9",
+                    location = "Kebayoran Baru, Jakarta Selatan",
+                    price = "Rp 65.000",
+                    imageRes = R.drawable.img_badminton
+                ),
+                BadmintonCourtItem(
+                    id = "2",
+                    name = "Lapangan 2",
+                    imageRating = "4.8",
+                    starRating = "4.8",
+                    location = "Kebayoran Baru, Jakarta Selatan",
+                    price = "Rp 55.000",
+                    imageRes = R.drawable.img_badminton1
+                ),
+                BadmintonCourtItem(
+                    id = "3",
+                    name = "Lapangan 3",
+                    imageRating = "4.7",
+                    starRating = "4.7",
+                    location = "Kebayoran Baru, Jakarta Selatan",
+                    price = "Rp 50.000",
+                    imageRes = R.drawable.img_badminton2
+                ),
+                BadmintonCourtItem(
+                    id = "4",
+                    name = "Lapangan 4",
+                    imageRating = "4.6",
+                    starRating = "4.6",
+                    location = "Kebayoran Baru, Jakarta Selatan",
+                    price = "Rp 40.000",
+                    imageRes = R.drawable.img_badminton3
+                )
             )
-        )
+        }
     }
 
     Scaffold(
@@ -204,28 +216,6 @@ fun BadmintonListScreen(
                             contentDescription = "Notifikasi",
                             tint = ArenovaDarkText,
                             modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(
-                                brush = RevoraGreenGradient,
-                                shape = CircleShape
-                            )
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onProfileClick() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_user),
-                            contentDescription = "Profil",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }

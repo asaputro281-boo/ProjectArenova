@@ -168,8 +168,6 @@ fun ScheduleSelectionScreen(
     isLoadingAvailability: Boolean = false,
     onDateSelected: (formattedDate: String) -> Unit = {},
     onBackClick: () -> Unit = {},
-    onShareClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {},
     onProceedClick: (CourtDetailItem, String, String, Int, String) -> Unit = { _, _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -258,12 +256,7 @@ fun ScheduleSelectionScreen(
         containerColor = ArenovaScreenBg,
         topBar = {
             ScheduleTopBar(
-                onBackClick = onBackClick,
-                onShareClick = {
-                    onShareClick()
-                    Toast.makeText(context, "Membagikan jadwal ${court.name}", Toast.LENGTH_SHORT).show()
-                },
-                onProfileClick = onProfileClick
+                onBackClick = onBackClick
             )
         },
         bottomBar = {
@@ -1121,9 +1114,7 @@ private fun LegendDot(
 
 @Composable
 private fun ScheduleTopBar(
-    onBackClick: () -> Unit,
-    onShareClick: () -> Unit,
-    onProfileClick: () -> Unit
+    onBackClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1158,45 +1149,6 @@ private fun ScheduleTopBar(
                     fontWeight = FontWeight.Bold,
                     color = ArenovaDarkText
                 )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                IconButton(
-                    onClick = onShareClick,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_share),
-                        contentDescription = "Bagikan",
-                        tint = ArenovaDarkText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(
-                            brush = RevoraGreenGradient,
-                            shape = CircleShape
-                        )
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onProfileClick() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_user),
-                        contentDescription = "Profil Pengguna",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
         }
     }

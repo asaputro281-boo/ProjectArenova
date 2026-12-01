@@ -28,6 +28,7 @@ object UserRepository {
 
     /**
      * Memuat data user dari koleksi Firestore `users/{uid}`.
+     * Jika dokumen belum ada, otomatis membuatkannya dari data akun FirebaseAuth agar profil tetap aman.
      */
     fun fetchUserProfile(
         uid: String,
@@ -38,17 +39,35 @@ object UserRepository {
             return
         }
         try {
-            FirebaseFirestore.getInstance()
+            val docRef = FirebaseFirestore.getInstance()
                 .collection(COLLECTION_USERS)
                 .document(uid)
-                .get()
+
+            docRef.get()
                 .addOnSuccessListener { doc ->
                     val data = doc.data
                     if (doc.exists() && data != null) {
                         val parsed = UserModel.fromMap(data)
                         onResult(if (parsed.uid.isBlank()) parsed.copy(uid = uid) else parsed)
                     } else {
-                        onResult(null)
+                        val authUser = try {
+                            FirebaseAuth.getInstance().currentUser
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (authUser != null && authUser.uid == uid) {
+                            val recovered = UserModel(
+                                uid = uid,
+                                fullName = authUser.displayName.orEmpty()
+                                    .ifBlank { authUser.email?.substringBefore("@").orEmpty().ifBlank { "Pengguna Arenova" } },
+                                email = authUser.email.orEmpty(),
+                                photoUrl = authUser.photoUrl?.toString().orEmpty()
+                            )
+                            docRef.set(recovered.toMap(), SetOptions.merge())
+                            onResult(recovered)
+                        } else {
+                            onResult(null)
+                        }
                     }
                 }
                 .addOnFailureListener {
@@ -94,6 +113,44 @@ object UserRepository {
                 }
         } catch (e: Exception) {
             onComplete(false, e.localizedMessage)
+        }
+    }
+
+    /**
+     * Menyimpan pilihan preset warna/tema avatar ke Firestore `users/{uid}` (`photoUrl`)
+     * tanpa memerlukan Firebase Storage.
+     */
+    fun updateAvatarPreset(
+        uid: String,
+        presetKey: String,
+        onComplete: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
+        if (uid.isBlank()) {
+            onComplete(true, null)
+            return
+        }
+        try {
+            val docRef = FirebaseFirestore.getInstance()
+                .collection(COLLECTION_USERS)
+                .document(uid)
+
+            docRef.update("photoUrl", presetKey)
+                .addOnSuccessListener { onComplete(true, null) }
+                .addOnFailureListener { ex ->
+                    if (ex is FirebaseFirestoreException &&
+                        ex.code == FirebaseFirestoreException.Code.NOT_FOUND
+                    ) {
+                        docRef.set(mapOf("uid" to uid, "photoUrl" to presetKey), SetOptions.merge())
+                            .addOnSuccessListener { onComplete(true, null) }
+                            .addOnFailureListener { setEx ->
+                                onComplete(false, setEx.localizedMessage ?: "Gagal menyimpan warna avatar")
+                            }
+                    } else {
+                        onComplete(false, ex.localizedMessage ?: "Gagal menyimpan warna avatar")
+                    }
+                }
+        } catch (e: Exception) {
+            onComplete(false, e.localizedMessage ?: "Gagal menyimpan warna avatar")
         }
     }
 
@@ -227,7 +284,6 @@ object UserRepository {
 
         val updates = mutableMapOf<String, Any>()
         if (fullName.isNotBlank()) updates["fullName"] = fullName
-        if (email.isNotBlank()) updates["email"] = email
 
         val docRef = FirebaseFirestore.getInstance()
             .collection(COLLECTION_USERS)
@@ -243,7 +299,10 @@ object UserRepository {
                         if (ex is FirebaseFirestoreException &&
                             ex.code == FirebaseFirestoreException.Code.NOT_FOUND
                         ) {
-                            docRef.set(updates + ("uid" to user.uid), SetOptions.merge())
+                            docRef.set(
+                                updates + ("uid" to user.uid) + ("email" to user.email.orEmpty()),
+                                SetOptions.merge()
+                            )
                                 .addOnSuccessListener { onFirestoreSaved() }
                                 .addOnFailureListener { setEx ->
                                     onComplete(
@@ -278,26 +337,24 @@ object UserRepository {
             if (email.isNotBlank() && !email.equals(currentAuthEmail, ignoreCase = true)) {
                 user.verifyBeforeUpdateEmail(email)
                     .addOnSuccessListener {
-                        val suffix = " (verifikasi email baru telah dikirim ke $email)"
+                        val suffix = " Link verifikasi dikirim ke $email. Sebelum verifikasi diklik, tetap masuk dengan $currentAuthEmail."
                         val base = if (passwordChanged) {
-                            "Profil dan sandi berhasil diperbarui"
+                            "Profil dan sandi berhasil diperbarui."
                         } else {
-                            "Profil berhasil diperbarui"
+                            "Nama profil berhasil diperbarui."
                         }
                         onComplete(true, base + suffix)
                     }
                     .addOnFailureListener { emailEx ->
-                        if (emailEx is FirebaseAuthRecentLoginRequiredException) {
-                            onComplete(
-                                false,
+                        val msg = when (emailEx) {
+                            is FirebaseAuthRecentLoginRequiredException ->
                                 "Nama tersimpan, namun untuk mengubah email login silakan keluar dan masuk kembali terlebih dahulu"
-                            )
-                        } else if (emailEx is FirebaseAuthInvalidCredentialsException) {
-                            onComplete(false, "Format email tidak valid")
-                        } else {
-                            // Firestore sudah diperbarui; laporkan berhasil dengan catatan jika Auth email gagal
-                            next()
+                            is FirebaseAuthInvalidCredentialsException ->
+                                "Format email tidak valid"
+                            else ->
+                                emailEx.localizedMessage ?: "Gagal mengirim verifikasi perubahan email"
                         }
+                        onComplete(false, msg)
                     }
             } else {
                 next()

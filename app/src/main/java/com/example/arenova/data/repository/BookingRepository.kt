@@ -54,6 +54,42 @@ object BookingRepository {
     }
 
     /**
+     * Mengambil riwayat booking milik user tertentu dari koleksi Firestore `bookings`.
+     * Mengembalikan `null` jika gagal mengambil dari server (misalnya offline).
+     */
+    fun fetchUserBookings(
+        uid: String,
+        onResult: (List<BookingHistoryItem>?) -> Unit
+    ) {
+        if (uid.isBlank()) {
+            onResult(emptyList())
+            return
+        }
+        try {
+            FirebaseFirestore.getInstance()
+                .collection(COLLECTION_BOOKINGS)
+                .whereEqualTo("userId", uid)
+                .get()
+                .addOnSuccessListener { snapshot ->
+                    val items = snapshot.documents
+                        .mapNotNull { doc ->
+                            doc.data?.let { data ->
+                                val parsed = BookingHistoryItem.fromMap(data)
+                                if (parsed.id.isBlank()) parsed.copy(id = doc.id) else parsed
+                            }
+                        }
+                        .sortedByDescending { it.createdAt }
+                    onResult(items)
+                }
+                .addOnFailureListener {
+                    onResult(null)
+                }
+        } catch (_: Exception) {
+            onResult(null)
+        }
+    }
+
+    /**
      * Menyimpan booking baru ke koleksi Firestore `bookings`.
      */
     fun saveBooking(

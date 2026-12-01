@@ -71,8 +71,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.arenova.R
+import com.example.arenova.ui.components.ArenovaAvatarPresets
 import com.example.arenova.ui.components.ProfileAvatarImage
+import com.example.arenova.ui.components.extractAvatarInitials
+import com.example.arenova.ui.components.resolveAvatarPreset
 import com.example.arenova.ui.theme.ArenovaBorderGray
 import com.example.arenova.ui.theme.ArenovaDarkText
 import com.example.arenova.ui.theme.ArenovaErrorLightBg
@@ -107,6 +111,7 @@ fun EditProfileScreen(
     onNotificationClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onPhotoSelected: (Uri) -> Unit = {},
+    onAvatarPresetSelected: (String) -> Unit = {},
     onChangePhotoClick: () -> Unit = {},
     onSaveClick: (name: String, email: String, newPassword: String) -> Unit = { _, _, _ -> },
     onLogoutClick: () -> Unit = {},
@@ -118,6 +123,7 @@ fun EditProfileScreen(
     var isPasswordVisible by remember { mutableStateOf(false) }
     var showSuccessBanner by remember { mutableStateOf(initialShowSuccess) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showAvatarPickerDialog by remember { mutableStateOf(false) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -257,28 +263,6 @@ fun EditProfileScreen(
                             modifier = Modifier.size(22.dp)
                         )
                     }
-
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(
-                                brush = RevoraGreenGradient,
-                                shape = CircleShape
-                            )
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onBackClick() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_user),
-                            contentDescription = "Kembali ke Profil",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
             }
 
@@ -414,14 +398,12 @@ fun EditProfileScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             // ==========================================
-            // 4. FOTO PROFIL DENGAN BADGE KAMERA
+            // 4. FOTO PROFIL DENGAN BADGE WARNA/AVATAR
             // ==========================================
-            val triggerPhotoPicker = {
+            val triggerAvatarPicker = {
                 if (!isUploadingPhoto) {
                     onChangePhotoClick()
-                    photoPickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
+                    showAvatarPickerDialog = true
                 }
             }
 
@@ -431,6 +413,7 @@ fun EditProfileScreen(
             ) {
                 ProfileAvatarImage(
                     photoUrl = userPhotoUrl,
+                    userName = nameState,
                     localUri = selectedPhotoUri,
                     isUploading = isUploadingPhoto,
                     contentDescription = "Foto Profil",
@@ -442,7 +425,7 @@ fun EditProfileScreen(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { triggerPhotoPicker() }
+                        ) { triggerAvatarPicker() }
                 )
 
                 Box(
@@ -457,7 +440,7 @@ fun EditProfileScreen(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { triggerPhotoPicker() },
+                        ) { triggerAvatarPicker() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -848,6 +831,95 @@ fun EditProfileScreen(
             )
 
             Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+
+    if (showAvatarPickerDialog) {
+        val activePresetKey = resolveAvatarPreset(userPhotoUrl, nameState).key
+        val initials = extractAvatarInitials(nameState)
+        Dialog(onDismissRequest = { showAvatarPickerDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color.White,
+                tonalElevation = 4.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Pilih Warna Avatar",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ArenovaDarkText
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Inisial nama Anda ditampilkan otomatis",
+                        fontSize = 13.sp,
+                        color = ArenovaSubtitleGray,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    ArenovaAvatarPresets.chunked(4).forEach { rowPresets ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            rowPresets.forEach { preset ->
+                                val isSelected = preset.key == activePresetKey
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            brush = Brush.linearGradient(
+                                                colors = listOf(preset.startColor, preset.endColor)
+                                            )
+                                        )
+                                        .then(
+                                            if (isSelected) {
+                                                Modifier.border(3.dp, ArenovaDarkText, CircleShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clickable {
+                                            onAvatarPresetSelected(preset.key)
+                                            showAvatarPickerDialog = false
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = initials,
+                                        color = Color.White,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Button(
+                        onClick = { showAvatarPickerDialog = false },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFF1F5F9),
+                            contentColor = ArenovaDarkText
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(text = "Tutup", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
     }
 }

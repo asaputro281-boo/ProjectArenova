@@ -1,5 +1,6 @@
 package com.example.arenova.ui.screens
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -111,7 +112,6 @@ fun CourtDetailScreen(
     court: CourtDetailItem = CourtDetailItem(),
     onBackClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {},
     onSelectScheduleClick: (CourtDetailItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -125,9 +125,23 @@ fun CourtDetailScreen(
                 onBackClick = onBackClick,
                 onShareClick = {
                     onShareClick()
-                    Toast.makeText(context, "Membagikan info ${court.name}", Toast.LENGTH_SHORT).show()
-                },
-                onProfileClick = onProfileClick
+                    val shareText = buildString {
+                        appendLine("Yuk main ${court.sportType} di ${court.name} (Arenova)!")
+                        appendLine("Lokasi: ${court.location}")
+                        appendLine("Harga: ${court.price} / jam")
+                        append("Rating: ${court.rating} (${court.reviewCount})")
+                    }
+                    try {
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "${court.name} - ${court.sportType}")
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, "Bagikan info lapangan"))
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Tidak ada aplikasi untuk berbagi", Toast.LENGTH_SHORT).show()
+                    }
+                }
             )
         },
         bottomBar = {
@@ -522,8 +536,7 @@ fun CourtDetailScreen(
 @Composable
 private fun CourtDetailTopBar(
     onBackClick: () -> Unit,
-    onShareClick: () -> Unit,
-    onProfileClick: () -> Unit
+    onShareClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -573,28 +586,6 @@ private fun CourtDetailTopBar(
                         contentDescription = "Bagikan",
                         tint = ArenovaDarkText,
                         modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(
-                            brush = RevoraGreenGradient,
-                            shape = CircleShape
-                        )
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { onProfileClick() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_user),
-                        contentDescription = "Profil Pengguna",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
                     )
                 }
             }

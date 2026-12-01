@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.util.Patterns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
@@ -22,8 +23,8 @@ import com.example.arenova.data.model.BookingStatus
 import com.example.arenova.data.model.QrisGenerator
 import com.example.arenova.data.model.QrisTransaction
 import com.example.arenova.data.model.UserModel
-import com.example.arenova.data.model.defaultBookingHistoryList
 import com.example.arenova.data.repository.BookingRepository
+import com.example.arenova.data.repository.CourtRepository
 import com.example.arenova.data.repository.UserRepository
 import com.example.arenova.ui.screens.ArenovaSplashScreen
 import com.example.arenova.ui.screens.BadmintonListScreen
@@ -38,6 +39,7 @@ import com.example.arenova.ui.screens.FutsalListScreen
 import com.example.arenova.ui.screens.HelpScreen
 import com.example.arenova.ui.screens.LoginScreen
 import com.example.arenova.ui.screens.MiniSoccerListScreen
+import com.example.arenova.ui.screens.NotificationScreen
 import com.example.arenova.ui.screens.OtpVerificationScreen
 import com.example.arenova.ui.screens.PadelListScreen
 import com.example.arenova.ui.screens.PasswordChangedSuccessScreen
@@ -52,6 +54,7 @@ import com.example.arenova.ui.screens.ScanQrisScreen
 import com.example.arenova.ui.screens.ScheduleSelectionScreen
 import com.example.arenova.ui.screens.SettingsScreen
 import com.example.arenova.ui.screens.TermsAndConditionsScreen
+import com.example.arenova.ui.screens.buildUserNotifications
 import com.example.arenova.ui.theme.ArenovaTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
@@ -78,6 +81,7 @@ enum class ArenovaScreen {
     PAYMENT_METHOD,
     SCAN_QRIS,
     BOOKING_HISTORY,
+    NOTIFICATIONS,
     PROFILE,
     EDIT_PROFILE,
     SETTINGS,
@@ -100,7 +104,9 @@ class MainActivity : ComponentActivity() {
                 var bookingTimeSlot by remember { mutableStateOf("15:00 - 16:00") }
                 var bookingTotalPrice by remember { mutableStateOf("Rp 100.000") }
                 var pendingQrisTransaction by remember { mutableStateOf<QrisTransaction?>(null) }
-                var bookingHistoryList by remember { mutableStateOf(defaultBookingHistoryList()) }
+                var bookingHistoryList by remember { mutableStateOf<List<BookingHistoryItem>>(emptyList()) }
+                var isLoadingBookings by remember { mutableStateOf(false) }
+                var readNotificationIds by remember { mutableStateOf<Set<String>>(emptySet()) }
                 var currentUserName by remember { mutableStateOf("Angga Dwi Saputro") }
                 var currentUserEmail by remember { mutableStateOf("") }
                 var currentUserPhotoUrl by remember { mutableStateOf("") }
@@ -120,6 +126,19 @@ class MainActivity : ComponentActivity() {
                 var isRegisterFailed by remember { mutableStateOf(false) }
                 var isRegisterLoading by remember { mutableStateOf(false) }
                 var registerErrorMessage by remember { mutableStateOf("Gagal melakukan registrasi") }
+                var badmintonCourts by remember { mutableStateOf<List<CourtDetailItem>>(emptyList()) }
+                var futsalCourts by remember { mutableStateOf<List<CourtDetailItem>>(emptyList()) }
+                var miniSoccerCourts by remember { mutableStateOf<List<CourtDetailItem>>(emptyList()) }
+                var padelCourts by remember { mutableStateOf<List<CourtDetailItem>>(emptyList()) }
+
+                LaunchedEffect(Unit) {
+                    CourtRepository.seedInitialDataIfNeeded {
+                        CourtRepository.fetchCourtsBySport("Badminton") { badmintonCourts = it }
+                        CourtRepository.fetchCourtsBySport("Futsal") { futsalCourts = it }
+                        CourtRepository.fetchCourtsBySport("Mini Soccer") { miniSoccerCourts = it }
+                        CourtRepository.fetchCourtsBySport("Padel") { padelCourts = it }
+                    }
+                }
 
                 fun currentUid(): String = try {
                     FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
@@ -152,6 +171,11 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                fun openNotificationsFrom(fromScreen: ArenovaScreen) {
+                    previousScreen = fromScreen
+                    currentScreen = ArenovaScreen.NOTIFICATIONS
+                }
+
                 fun navigateByDashboardTab(tab: DashboardTab) {
                     currentScreen = when (tab) {
                         DashboardTab.BERANDA -> ArenovaScreen.DASHBOARD
@@ -178,6 +202,9 @@ class MainActivity : ComponentActivity() {
                     editProfileSuccessMsg = null
                     editProfileErrorMsg = null
                     pendingQrisTransaction = null
+                    bookingHistoryList = emptyList()
+                    isLoadingBookings = false
+                    readNotificationIds = emptySet()
                     isLoginFailed = false
                     isLoginLoading = false
                     currentScreen = ArenovaScreen.LOGIN
@@ -188,14 +215,36 @@ class MainActivity : ComponentActivity() {
                     ).show()
                 }
 
+                fun refreshUserBookingsFromFirestore(uid: String) {
+                    if (uid.isBlank()) {
+                        bookingHistoryList = emptyList()
+                        isLoadingBookings = false
+                        return
+                    }
+                    isLoadingBookings = true
+                    BookingRepository.fetchUserBookings(uid) { remoteBookings ->
+                        isLoadingBookings = false
+                        if (remoteBookings != null) {
+                            bookingHistoryList = remoteBookings
+                        }
+                    }
+                }
+
                 fun syncUserProfileFromFirestore(uid: String) {
                     if (uid.isBlank()) return
+                    val authEmail = try {
+                        FirebaseAuth.getInstance().currentUser?.email.orEmpty()
+                    } catch (_: Exception) {
+                        ""
+                    }
                     UserRepository.fetchUserProfile(uid) { userModel ->
                         if (userModel != null) {
                             if (userModel.fullName.isNotBlank()) {
                                 currentUserName = userModel.fullName
                             }
-                            if (userModel.email.isNotBlank()) {
+                            if (authEmail.isNotBlank()) {
+                                currentUserEmail = authEmail
+                            } else if (userModel.email.isNotBlank()) {
                                 currentUserEmail = userModel.email
                             }
                             if (userModel.photoUrl.isNotBlank()) {
@@ -204,6 +253,62 @@ class MainActivity : ComponentActivity() {
                             isBookingReminderEnabled = userModel.isBookingReminderEnabled
                             isPromoInfoEnabled = userModel.isPromoInfoEnabled
                         }
+                    }
+                    refreshUserBookingsFromFirestore(uid)
+                }
+
+                val handleSystemBack = currentScreen !in setOf(
+                    ArenovaScreen.SPLASH,
+                    ArenovaScreen.LOGIN,
+                    ArenovaScreen.DASHBOARD,
+                    ArenovaScreen.SCAN_QRIS,
+                    ArenovaScreen.EDIT_PROFILE,
+                    ArenovaScreen.NOTIFICATIONS
+                )
+
+                BackHandler(enabled = handleSystemBack) {
+                    when (currentScreen) {
+                        ArenovaScreen.REGISTER -> {
+                            isRegisterFailed = false
+                            currentScreen = ArenovaScreen.LOGIN
+                        }
+                        ArenovaScreen.REGISTER_SUCCESS -> {
+                            currentScreen = ArenovaScreen.DASHBOARD
+                        }
+                        ArenovaScreen.FORGOT_PASSWORD,
+                        ArenovaScreen.PASSWORD_CHANGED_SUCCESS -> {
+                            currentScreen = ArenovaScreen.LOGIN
+                        }
+                        ArenovaScreen.OTP_VERIFICATION -> {
+                            currentScreen = ArenovaScreen.FORGOT_PASSWORD
+                        }
+                        ArenovaScreen.RESET_PASSWORD -> {
+                            currentScreen = ArenovaScreen.OTP_VERIFICATION
+                        }
+                        ArenovaScreen.BADMINTON_LIST,
+                        ArenovaScreen.FUTSAL_LIST,
+                        ArenovaScreen.MINI_SOCCER_LIST,
+                        ArenovaScreen.PADEL_LIST,
+                        ArenovaScreen.BOOKING_HISTORY,
+                        ArenovaScreen.PROFILE -> {
+                            currentScreen = ArenovaScreen.DASHBOARD
+                        }
+                        ArenovaScreen.COURT_DETAIL,
+                        ArenovaScreen.HELP,
+                        ArenovaScreen.TERMS_AND_CONDITIONS,
+                        ArenovaScreen.PRIVACY_POLICY -> {
+                            currentScreen = previousScreen
+                        }
+                        ArenovaScreen.SCHEDULE_SELECTION -> {
+                            currentScreen = ArenovaScreen.COURT_DETAIL
+                        }
+                        ArenovaScreen.PAYMENT_METHOD -> {
+                            currentScreen = ArenovaScreen.SCHEDULE_SELECTION
+                        }
+                        ArenovaScreen.SETTINGS -> {
+                            currentScreen = ArenovaScreen.PROFILE
+                        }
+                        else -> Unit
                     }
                 }
 
@@ -216,7 +321,29 @@ class MainActivity : ComponentActivity() {
                         ArenovaScreen.SPLASH -> {
                             ArenovaSplashScreen(
                                 onNavigateNext = {
-                                    currentScreen = ArenovaScreen.LOGIN
+                                    val existingUser = try {
+                                        FirebaseAuth.getInstance().currentUser
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                    if (existingUser != null) {
+                                        val email = existingUser.email.orEmpty()
+                                        val fallbackName = email.substringBefore("@")
+                                            .replace(".", " ")
+                                            .split(" ")
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" ") { word ->
+                                                word.replaceFirstChar { ch -> ch.uppercase() }
+                                            }
+                                            .ifBlank { "Pengguna Arenova" }
+                                        currentUserName = existingUser.displayName?.takeIf { it.isNotBlank() } ?: fallbackName
+                                        currentUserEmail = email
+                                        currentUserPhotoUrl = existingUser.photoUrl?.toString().orEmpty()
+                                        syncUserProfileFromFirestore(existingUser.uid)
+                                        currentScreen = ArenovaScreen.DASHBOARD
+                                    } else {
+                                        currentScreen = ArenovaScreen.LOGIN
+                                    }
                                 }
                             )
                         }
@@ -240,28 +367,6 @@ class MainActivity : ComponentActivity() {
                                     if (!Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
                                         isLoginFailed = true
                                         loginErrorMessage = "Format email tidak valid. Gunakan format seperti nama@email.com"
-                                        return@LoginScreen
-                                    }
-
-                                    val isDemoAdmin = trimmedEmail.equals("admin@arenova.id", ignoreCase = true) &&
-                                            (trimmedPass == "123456" || trimmedPass == "admin123")
-                                    val isDemoUser = trimmedEmail.equals("user@arenova.id", ignoreCase = true) &&
-                                            trimmedPass == "123456"
-
-                                    if (isDemoAdmin || isDemoUser) {
-                                        isLoginFailed = false
-                                        currentUserName = if (isDemoAdmin) "Admin Arenova" else "User Demo"
-                                        currentUserEmail = trimmedEmail
-                                        currentUserPhotoUrl = ""
-                                        isBookingReminderEnabled = true
-                                        isPromoInfoEnabled = false
-
-                                        Toast.makeText(
-                                            context,
-                                            "Berhasil masuk! Selamat datang, $currentUserName",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                        currentScreen = ArenovaScreen.DASHBOARD
                                         return@LoginScreen
                                     }
 
@@ -486,23 +591,41 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onSendCodeClick = { emailSent, onNotRegistered ->
                                     val trimmed = emailSent.trim()
-                                    val isRegistered = registeredEmail.isNotBlank() &&
-                                            trimmed.equals(registeredEmail.trim(), ignoreCase = true)
-                                    val isDemoAdmin = trimmed.equals("admin@arenova.id", ignoreCase = true)
-                                    val isDemoUser = trimmed.equals("user@arenova.id", ignoreCase = true)
-                                    val isArenovaEmail = trimmed.endsWith("@arenova.id", ignoreCase = true)
-
-                                    if (isRegistered || isDemoAdmin || isDemoUser || isArenovaEmail) {
+                                    try {
+                                        FirebaseAuth.getInstance()
+                                            .sendPasswordResetEmail(trimmed)
+                                            .addOnSuccessListener {
+                                                onNotRegistered(false)
+                                                resetEmailTarget = trimmed
+                                                Toast.makeText(
+                                                    context,
+                                                    "Tautan reset kata sandi telah dikirim ke $trimmed. Silakan cek kotak masuk atau spam email Anda.",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                                currentScreen = ArenovaScreen.LOGIN
+                                            }
+                                            .addOnFailureListener { ex ->
+                                                val msg = ex.localizedMessage.orEmpty()
+                                                if (msg.contains("no user record", ignoreCase = true) ||
+                                                    msg.contains("USER_NOT_FOUND", ignoreCase = true)
+                                                ) {
+                                                    onNotRegistered(true)
+                                                } else {
+                                                    onNotRegistered(false)
+                                                    Toast.makeText(
+                                                        context,
+                                                        msg.ifBlank { "Gagal mengirim tautan reset kata sandi" },
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
+                                            }
+                                    } catch (e: Exception) {
                                         onNotRegistered(false)
-                                        resetEmailTarget = trimmed
                                         Toast.makeText(
                                             context,
-                                            "Kode 6-digit berhasil dikirim ke $trimmed",
-                                            Toast.LENGTH_SHORT
+                                            e.localizedMessage ?: "Gagal terhubung ke layanan autentikasi",
+                                            Toast.LENGTH_LONG
                                         ).show()
-                                        currentScreen = ArenovaScreen.OTP_VERIFICATION
-                                    } else {
-                                        onNotRegistered(true)
                                     }
                                 },
                                 onProfileClick = {
@@ -611,15 +734,11 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onCommunityClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Membuka sesi main bareng komunitas terdekat",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
                                 onHistoryClick = {
                                     currentScreen = ArenovaScreen.BOOKING_HISTORY
+                                },
+                                onNotificationClick = {
+                                    openNotificationsFrom(ArenovaScreen.DASHBOARD)
                                 },
                                 onProfileClick = {
                                     currentScreen = ArenovaScreen.PROFILE
@@ -629,32 +748,12 @@ class MainActivity : ComponentActivity() {
 
                         ArenovaScreen.BADMINTON_LIST -> {
                             BadmintonListScreen(
+                                remoteCourts = badmintonCourts,
                                 onBackClick = {
                                     currentScreen = ArenovaScreen.DASHBOARD
                                 },
                                 onNotificationClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Belum ada notifikasi baru",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                onProfileClick = {
-                                    currentScreen = ArenovaScreen.PROFILE
-                                },
-                                onFilterClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Membuka opsi filter lapangan",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                onSortClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Membuka urutan harga & rating",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    openNotificationsFrom(ArenovaScreen.BADMINTON_LIST)
                                 },
                                 onBookCourtClick = { court ->
                                     selectedCourtDetail = CourtDetailItem(
@@ -679,32 +778,12 @@ class MainActivity : ComponentActivity() {
 
                         ArenovaScreen.FUTSAL_LIST -> {
                             FutsalListScreen(
+                                remoteCourts = futsalCourts,
                                 onBackClick = {
                                     currentScreen = ArenovaScreen.DASHBOARD
                                 },
                                 onNotificationClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Belum ada notifikasi baru",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                onProfileClick = {
-                                    currentScreen = ArenovaScreen.PROFILE
-                                },
-                                onFilterClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Membuka opsi filter lapangan",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                onSortClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Membuka urutan harga & rating",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    openNotificationsFrom(ArenovaScreen.FUTSAL_LIST)
                                 },
                                 onBookCourtClick = { court ->
                                     selectedCourtDetail = CourtDetailItem(
@@ -729,32 +808,12 @@ class MainActivity : ComponentActivity() {
 
                         ArenovaScreen.MINI_SOCCER_LIST -> {
                             MiniSoccerListScreen(
+                                remoteCourts = miniSoccerCourts,
                                 onBackClick = {
                                     currentScreen = ArenovaScreen.DASHBOARD
                                 },
                                 onNotificationClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Belum ada notifikasi baru",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                onProfileClick = {
-                                    currentScreen = ArenovaScreen.PROFILE
-                                },
-                                onFilterClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Membuka opsi filter lapangan",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                onSortClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Membuka urutan harga & rating",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    openNotificationsFrom(ArenovaScreen.MINI_SOCCER_LIST)
                                 },
                                 onBookCourtClick = { court ->
                                     selectedCourtDetail = CourtDetailItem(
@@ -779,32 +838,12 @@ class MainActivity : ComponentActivity() {
 
                         ArenovaScreen.PADEL_LIST -> {
                             PadelListScreen(
+                                remoteCourts = padelCourts,
                                 onBackClick = {
                                     currentScreen = ArenovaScreen.DASHBOARD
                                 },
                                 onNotificationClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Belum ada notifikasi baru",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                onProfileClick = {
-                                    currentScreen = ArenovaScreen.PROFILE
-                                },
-                                onFilterClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Membuka opsi filter lapangan",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                onSortClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Membuka urutan harga & rating",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    openNotificationsFrom(ArenovaScreen.PADEL_LIST)
                                 },
                                 onBookCourtClick = { court ->
                                     selectedCourtDetail = CourtDetailItem(
@@ -834,10 +873,7 @@ class MainActivity : ComponentActivity() {
                                     currentScreen = previousScreen
                                 },
                                 onShareClick = {
-                                    // Toast handled inside screen
-                                },
-                                onProfileClick = {
-                                    currentScreen = ArenovaScreen.PROFILE
+                                    // Handled inside screen
                                 },
                                 onSelectScheduleClick = { _ ->
                                     currentScreen = ArenovaScreen.SCHEDULE_SELECTION
@@ -886,12 +922,6 @@ class MainActivity : ComponentActivity() {
                                 onBackClick = {
                                     currentScreen = ArenovaScreen.COURT_DETAIL
                                 },
-                                onShareClick = {
-                                    // Toast handled inside screen
-                                },
-                                onProfileClick = {
-                                    currentScreen = ArenovaScreen.PROFILE
-                                },
                                 onProceedClick = { courtItem, date, timeSlot, _, total ->
                                     selectedCourtDetail = courtItem
                                     bookingDate = date
@@ -915,9 +945,6 @@ class MainActivity : ComponentActivity() {
                                 onHelpClick = {
                                     previousScreen = ArenovaScreen.PAYMENT_METHOD
                                     currentScreen = ArenovaScreen.HELP
-                                },
-                                onProfileClick = {
-                                    currentScreen = ArenovaScreen.PROFILE
                                 },
                                 onProceedQris = {
                                     pendingQrisTransaction = QrisGenerator.createTransaction(
@@ -968,9 +995,6 @@ class MainActivity : ComponentActivity() {
                                     previousScreen = ArenovaScreen.SCAN_QRIS
                                     currentScreen = ArenovaScreen.HELP
                                 },
-                                onProfileClick = {
-                                    currentScreen = ArenovaScreen.PROFILE
-                                },
                                 onChangeMethodClick = {
                                     pendingQrisTransaction = null
                                     currentScreen = ArenovaScreen.PAYMENT_METHOD
@@ -998,17 +1022,18 @@ class MainActivity : ComponentActivity() {
                         }
 
                         ArenovaScreen.BOOKING_HISTORY -> {
+                            LaunchedEffect(Unit) {
+                                val uid = currentUid()
+                                if (uid.isNotBlank()) {
+                                    refreshUserBookingsFromFirestore(uid)
+                                }
+                            }
+
                             BookingHistoryScreen(
                                 bookings = bookingHistoryList,
+                                isLoading = isLoadingBookings,
                                 onNotificationClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Belum ada notifikasi baru",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                onProfileClick = {
-                                    currentScreen = ArenovaScreen.PROFILE
+                                    openNotificationsFrom(ArenovaScreen.BOOKING_HISTORY)
                                 },
                                 onCancelBooking = { target ->
                                     bookingHistoryList = bookingHistoryList.map { item ->
@@ -1029,6 +1054,35 @@ class MainActivity : ComponentActivity() {
                                     ).show()
                                 },
                                 onTabSelected = ::navigateByDashboardTab
+                            )
+                        }
+
+                        ArenovaScreen.NOTIFICATIONS -> {
+                            val notifications = remember(
+                                bookingHistoryList,
+                                isPromoInfoEnabled,
+                                readNotificationIds
+                            ) {
+                                buildUserNotifications(
+                                    bookings = bookingHistoryList,
+                                    isPromoEnabled = isPromoInfoEnabled,
+                                    readIds = readNotificationIds
+                                )
+                            }
+                            NotificationScreen(
+                                notifications = notifications,
+                                onBackClick = {
+                                    currentScreen = previousScreen
+                                },
+                                onMarkAllReadClick = {
+                                    readNotificationIds = readNotificationIds + notifications.map { it.id }
+                                },
+                                onNotificationItemClick = { item ->
+                                    readNotificationIds = readNotificationIds + item.id
+                                    if (item.isBookingRelated) {
+                                        currentScreen = ArenovaScreen.BOOKING_HISTORY
+                                    }
+                                }
                             )
                         }
 
@@ -1057,6 +1111,9 @@ class MainActivity : ComponentActivity() {
                                 activeBookingCount = bookingHistoryList.count { it.status.isActive },
                                 onBackClick = {
                                     currentScreen = ArenovaScreen.DASHBOARD
+                                },
+                                onNotificationClick = {
+                                    openNotificationsFrom(ArenovaScreen.PROFILE)
                                 },
                                 onEditProfileClick = {
                                     editProfileSuccessMsg = null
@@ -1121,14 +1178,31 @@ class MainActivity : ComponentActivity() {
                                     currentScreen = ArenovaScreen.PROFILE
                                 },
                                 onNotificationClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Tidak ada notifikasi baru",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    openNotificationsFrom(ArenovaScreen.EDIT_PROFILE)
                                 },
                                 onSettingsClick = {
                                     currentScreen = ArenovaScreen.SETTINGS
+                                },
+                                onAvatarPresetSelected = { presetKey ->
+                                    val uid = currentUid()
+                                    currentUserPhotoUrl = presetKey
+                                    selectedProfilePhotoUri = null
+                                    editProfileErrorMsg = null
+                                    UserRepository.updateAvatarPreset(
+                                        uid = uid,
+                                        presetKey = presetKey
+                                    ) { success, errMsg ->
+                                        if (success) {
+                                            editProfileSuccessMsg = "Warna avatar profil berhasil diperbarui"
+                                            Toast.makeText(
+                                                context,
+                                                "Avatar profil diperbarui",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            editProfileErrorMsg = errMsg ?: "Gagal menyimpan avatar"
+                                        }
+                                    }
                                 },
                                 onPhotoSelected = { uri ->
                                     selectedProfilePhotoUri = uri
@@ -1193,7 +1267,15 @@ class MainActivity : ComponentActivity() {
                                             if (trimmedName.isNotBlank()) {
                                                 currentUserName = trimmedName
                                             }
-                                            if (trimmedEmail.isNotBlank()) {
+                                            val activeAuthEmail = try {
+                                                FirebaseAuth.getInstance().currentUser?.email
+                                            } catch (_: Exception) {
+                                                null
+                                            }
+                                            if (!activeAuthEmail.isNullOrBlank()) {
+                                                currentUserEmail = activeAuthEmail
+                                                registeredEmail = activeAuthEmail
+                                            } else if (trimmedEmail.isNotBlank()) {
                                                 currentUserEmail = trimmedEmail
                                                 registeredEmail = trimmedEmail
                                             }

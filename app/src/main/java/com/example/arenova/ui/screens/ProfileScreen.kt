@@ -162,28 +162,6 @@ fun ProfileScreen(
                             modifier = Modifier.size(22.dp)
                         )
                     }
-
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .background(
-                                brush = RevoraGreenGradient,
-                                shape = CircleShape
-                            )
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onBackClick() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_user),
-                            contentDescription = "Akun Pengguna",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
             }
 
@@ -198,6 +176,7 @@ fun ProfileScreen(
             ) {
                 ProfileAvatarImage(
                     photoUrl = userPhotoUrl,
+                    userName = userName,
                     contentDescription = "Foto Profil",
                     modifier = Modifier
                         .size(100.dp)
