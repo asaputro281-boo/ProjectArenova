@@ -1317,7 +1317,6 @@ class MainActivity : ComponentActivity() {
 
                             SettingsScreen(
                                 isBookingReminderEnabled = isBookingReminderEnabled,
-                                isPromoInfoEnabled = isPromoInfoEnabled,
                                 onBookingReminderChange = { enabled ->
                                     isBookingReminderEnabled = enabled
                                     val uid = try {
@@ -1329,29 +1328,6 @@ class MainActivity : ComponentActivity() {
                                         UserRepository.updateNotificationSetting(
                                             uid = uid,
                                             field = "isBookingReminderEnabled",
-                                            enabled = enabled
-                                        ) { success, err ->
-                                            if (!success && !err.isNullOrBlank()) {
-                                                Toast.makeText(
-                                                    context,
-                                                    "Gagal menyimpan pengaturan: $err",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
-                                        }
-                                    }
-                                },
-                                onPromoInfoChange = { enabled ->
-                                    isPromoInfoEnabled = enabled
-                                    val uid = try {
-                                        FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-                                    } catch (_: Exception) {
-                                        ""
-                                    }
-                                    if (uid.isNotBlank()) {
-                                        UserRepository.updateNotificationSetting(
-                                            uid = uid,
-                                            field = "isPromoInfoEnabled",
                                             enabled = enabled
                                         ) { success, err ->
                                             if (!success && !err.isNullOrBlank()) {

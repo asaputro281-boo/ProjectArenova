@@ -261,7 +261,7 @@ fun ProfileScreen(
                 iconTint = RevoraGreenPrimary,
                 iconBgColor = Color(0xFFE0E7FF),
                 title = "Edit Profil",
-                subtitle = "Ubah nama, kontak, & preferensi cabang",
+                subtitle = "Nama Lengkap, Email, & Sandi",
                 onClick = onEditProfileClick
             )
 
@@ -272,7 +272,7 @@ fun ProfileScreen(
                 iconTint = Color(0xFFF59E0B),
                 iconBgColor = Color(0xFFE0E7FF),
                 title = "Riwayat Booking",
-                subtitle = "Jadwal lapangan & bukti pembayaran",
+                subtitle = "Jadwal lapangan & Pembayaran",
                 badgeText = if (activeBookingCount > 0) "$activeBookingCount Aktif" else null,
                 onClick = onBookingHistoryClick
             )
@@ -284,7 +284,7 @@ fun ProfileScreen(
                 iconTint = Color(0xFF475569),
                 iconBgColor = Color(0xFFE2E8F0),
                 title = "Pengaturan",
-                subtitle = "Notifikasi, bahasa, keamanan, & bantuan",
+                subtitle = "Bantuan, Syarat dan ketentuan, & Privasi",
                 onClick = onSettingsClick
             )
 

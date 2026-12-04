@@ -55,7 +55,6 @@ import com.example.arenova.R
 import com.example.arenova.ui.theme.ArenovaDarkText
 import com.example.arenova.ui.theme.ArenovaErrorLightBg
 import com.example.arenova.ui.theme.ArenovaErrorRed
-import com.example.arenova.ui.theme.ArenovaPrimaryGreen
 import com.example.arenova.ui.theme.ArenovaScreenBg
 import com.example.arenova.ui.theme.ArenovaSubtitleGray
 import com.example.arenova.ui.theme.ArenovaTheme
@@ -75,15 +74,12 @@ private val SettingsBannerBg = RevoraGreenSoftBg
 private val SettingsBannerBorder = RevoraGreenBorder
 private val SettingsIconBg = RevoraGreenSoftBg
 private val SettingsIconTint = RevoraGreenPrimary
-private val SettingsCardBorder = Color(0xFFF1F5F9)
 
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     isBookingReminderEnabled: Boolean = true,
-    isPromoInfoEnabled: Boolean = false,
     onBookingReminderChange: (Boolean) -> Unit = {},
-    onPromoInfoChange: (Boolean) -> Unit = {},
     onBackClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onHelpClick: () -> Unit = {},
@@ -96,9 +92,6 @@ fun SettingsScreen(
 
     var bookingReminderState by remember(isBookingReminderEnabled) {
         mutableStateOf(isBookingReminderEnabled)
-    }
-    var promoInfoState by remember(isPromoInfoEnabled) {
-        mutableStateOf(isPromoInfoEnabled)
     }
 
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -290,155 +283,73 @@ fun SettingsScreen(
                 color = Color.White,
                 border = BorderStroke(1.dp, Color(0xFFF1F5F9))
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Item 1: Pengingat Booking
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .background(
-                                    color = SettingsIconBg,
-                                    shape = RoundedCornerShape(12.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_alarm_clock),
-                                contentDescription = "Pengingat Booking",
-                                tint = SettingsIconTint,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = "Pengingat Booking",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ArenovaDarkText
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Alarm 2 jam sebelum kick-off/sparring",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = ArenovaSubtitleGray,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Switch(
-                            checked = bookingReminderState,
-                            onCheckedChange = { isChecked ->
-                                bookingReminderState = isChecked
-                                onBookingReminderChange(isChecked)
-                                Toast.makeText(
-                                    context,
-                                    if (isChecked) "Pengingat booking diaktifkan" else "Pengingat booking dinonaktifkan",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = RevoraGreenPrimary,
-                                checkedBorderColor = Color.Transparent,
-                                uncheckedThumbColor = Color.White,
-                                uncheckedTrackColor = Color(0xFFE2E8F0),
-                                uncheckedBorderColor = Color.Transparent
-                            )
-                        )
-                    }
-
-                    // Divider horizontal
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .padding(horizontal = 16.dp)
-                            .background(Color(0xFFF1F5F9))
-                    )
-
-                    // Item 2: Info dan Promo
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .size(42.dp)
+                            .background(
+                                color = SettingsIconBg,
+                                shape = RoundedCornerShape(12.dp)
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .background(
-                                    color = SettingsIconBg,
-                                    shape = RoundedCornerShape(12.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_megaphone),
-                                contentDescription = "Info dan Promo",
-                                tint = SettingsIconTint,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = "Info dan Promo",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ArenovaDarkText
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Diskon sewa lapangan & turnamen",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = ArenovaSubtitleGray,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Switch(
-                            checked = promoInfoState,
-                            onCheckedChange = { isChecked ->
-                                promoInfoState = isChecked
-                                onPromoInfoChange(isChecked)
-                                Toast.makeText(
-                                    context,
-                                    if (isChecked) "Notifikasi info dan promo diaktifkan" else "Notifikasi info dan promo dinonaktifkan",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = RevoraGreenPrimary,
-                                checkedBorderColor = Color.Transparent,
-                                uncheckedThumbColor = Color.White,
-                                uncheckedTrackColor = Color(0xFFCBD5E1),
-                                uncheckedBorderColor = Color.Transparent
-                            )
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_alarm_clock),
+                            contentDescription = "Pengingat Booking",
+                            tint = SettingsIconTint,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "Pengingat Booking",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ArenovaDarkText
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Alarm 2 jam sebelum kick-off/sparring",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = ArenovaSubtitleGray,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Switch(
+                        checked = bookingReminderState,
+                        onCheckedChange = { isChecked ->
+                            bookingReminderState = isChecked
+                            onBookingReminderChange(isChecked)
+                            Toast.makeText(
+                                context,
+                                if (isChecked) "Pengingat booking diaktifkan" else "Pengingat booking dinonaktifkan",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = RevoraGreenPrimary,
+                            checkedBorderColor = Color.Transparent,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = Color(0xFFE2E8F0),
+                            uncheckedBorderColor = Color.Transparent
+                        )
+                    )
                 }
             }
 
