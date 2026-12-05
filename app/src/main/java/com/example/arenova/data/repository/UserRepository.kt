@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import com.example.arenova.data.model.UserModel
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
@@ -262,6 +263,7 @@ object UserRepository {
         fullName: String,
         email: String,
         newPassword: String,
+        currentPassword: String = "",
         onComplete: (success: Boolean, message: String) -> Unit
     ) {
         val auth = try {
@@ -380,11 +382,31 @@ object UserRepository {
             }
         }
 
-        saveFirestore {
-            syncDisplayName {
-                syncPasswordIfNeeded {
-                    val passwordChanged = newPassword.isNotBlank()
-                    syncEmailIfNeeded(passwordChanged) {
+        val reauthenticateIfNeeded: (() -> Unit) -> Unit = { onReauthDone ->
+            val currentAuthEmail = user.email.orEmpty()
+            if (newPassword.isNotBlank() && currentPassword.isNotBlank() && currentAuthEmail.isNotBlank()) {
+                val credential = EmailAuthProvider.getCredential(currentAuthEmail, currentPassword)
+                user.reauthenticate(credential)
+                    .addOnSuccessListener { onReauthDone() }
+                    .addOnFailureListener { authEx ->
+                        val msg = when (authEx) {
+                            is FirebaseAuthInvalidCredentialsException ->
+                                "Sandi saat ini tidak sesuai"
+                            else ->
+                                authEx.localizedMessage ?: "Gagal memverifikasi sandi saat ini"
+                        }
+                        onComplete(false, msg)
+                    }
+            } else {
+                onReauthDone()
+            }
+        }
+
+        reauthenticateIfNeeded {
+            saveFirestore {
+                syncDisplayName {
+                    syncPasswordIfNeeded {
+                        val passwordChanged = newPassword.isNotBlank()
                         onComplete(
                             true,
                             if (passwordChanged) {

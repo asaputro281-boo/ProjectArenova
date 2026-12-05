@@ -113,7 +113,7 @@ fun EditProfileScreen(
     onPhotoSelected: (Uri) -> Unit = {},
     onAvatarPresetSelected: (String) -> Unit = {},
     onChangePhotoClick: () -> Unit = {},
-    onSaveClick: (name: String, email: String, newPassword: String) -> Unit = { _, _, _ -> },
+    onSaveClick: (name: String, email: String, newPassword: String, currentPassword: String) -> Unit = { _, _, _, _ -> },
     onLogoutClick: () -> Unit = {},
     onTabSelected: (DashboardTab) -> Unit = {}
 ) {
@@ -121,6 +121,8 @@ fun EditProfileScreen(
     var emailState by remember { mutableStateOf(userEmail) }
     var passwordState by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
+    var currentPasswordState by remember { mutableStateOf("") }
+    var isCurrentPasswordVisible by remember { mutableStateOf(false) }
     var showSuccessBanner by remember { mutableStateOf(initialShowSuccess) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showAvatarPickerDialog by remember { mutableStateOf(false) }
@@ -150,6 +152,7 @@ fun EditProfileScreen(
             showSuccessBanner = true
             errorMessage = null
             passwordState = ""
+            currentPasswordState = ""
         }
     }
 
@@ -168,6 +171,9 @@ fun EditProfileScreen(
                     !Patterns.EMAIL_ADDRESS.matcher(emailState.trim()).matches())
     val isPasswordError = displayedError == "Sandi minimal 6 karakter" &&
             passwordState.isNotBlank() && passwordState.trim().length < 6
+    val isCurrentPasswordError = (displayedError == "Masukkan sandi saat ini untuk mengganti sandi" &&
+            currentPasswordState.isBlank()) ||
+            displayedError == "Sandi saat ini tidak sesuai"
 
     val scrollState = rememberScrollState()
 
@@ -534,9 +540,9 @@ fun EditProfileScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // --- 5.2 Email ---
+                    // --- 5.2 Email (Read-only) ---
                     Text(
-                        text = "Email",
+                        text = "Email (tidak dapat diubah)",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = ArenovaSubtitleGray
@@ -546,30 +552,24 @@ fun EditProfileScreen(
 
                     BasicTextField(
                         value = emailState,
-                        onValueChange = {
-                            emailState = it
-                            if (isEmailError && it.isNotBlank()) errorMessage = null
-                        },
+                        onValueChange = {},
+                        enabled = false,
+                        readOnly = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
-                            .background(ArenovaInputBg, RoundedCornerShape(12.dp))
+                            .background(Color(0xFFF1F5F9), RoundedCornerShape(12.dp))
                             .border(
-                                BorderStroke(1.dp, if (isEmailError) ArenovaErrorRed else ArenovaBorderGray),
+                                BorderStroke(1.dp, ArenovaBorderGray),
                                 RoundedCornerShape(12.dp)
                             )
                             .padding(horizontal = 16.dp),
                         textStyle = TextStyle(
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Medium,
-                            color = ArenovaDarkText
+                            color = ArenovaSubtitleGray
                         ),
                         singleLine = true,
-                        cursorBrush = SolidColor(RevoraGreenPrimary),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Next
-                        ),
                         decorationBox = { innerTextField ->
                             Box(
                                 modifier = Modifier.fillMaxSize(),
@@ -599,80 +599,51 @@ fun EditProfileScreen(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    BasicTextField(
+                    ProfilePasswordInput(
                         value = passwordState,
                         onValueChange = {
                             passwordState = it
+                            if (it.isBlank()) currentPasswordState = ""
                             if (isPasswordError && (it.isBlank() || it.trim().length >= 6)) {
                                 errorMessage = null
                             }
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .background(ArenovaInputBg, RoundedCornerShape(12.dp))
-                            .border(
-                                BorderStroke(1.dp, if (isPasswordError) ArenovaErrorRed else ArenovaBorderGray),
-                                RoundedCornerShape(12.dp)
-                            )
-                            .padding(start = 16.dp, end = 12.dp),
-                        textStyle = TextStyle(
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = ArenovaDarkText
-                        ),
-                        singleLine = true,
-                        visualTransformation = if (isPasswordVisible) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        cursorBrush = SolidColor(RevoraGreenPrimary),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done
-                        ),
-                        decorationBox = { innerTextField ->
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Box(
-                                    modifier = Modifier.weight(1f),
-                                    contentAlignment = Alignment.CenterStart
-                                ) {
-                                    if (passwordState.isEmpty()) {
-                                        Text(
-                                            text = "Masukkan sandi baru (opsional)",
-                                            fontSize = 14.5.sp,
-                                            color = ArenovaSubtitleGray
-                                        )
-                                    }
-                                    innerTextField()
-                                }
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) { isPasswordVisible = !isPasswordVisible },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    PasswordEyeIcon(
-                                        isVisible = isPasswordVisible,
-                                        tint = ArenovaSubtitleGray,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
+                        placeholder = "Masukkan sandi baru (opsional)",
+                        isPasswordVisible = isPasswordVisible,
+                        onToggleVisibility = { isPasswordVisible = !isPasswordVisible },
+                        isError = isPasswordError,
+                        imeAction = if (passwordState.isNotBlank()) ImeAction.Next else ImeAction.Done
                     )
+
+                    AnimatedVisibility(visible = passwordState.isNotBlank()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            Text(
+                                text = "Sandi Saat Ini",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = ArenovaSubtitleGray
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            ProfilePasswordInput(
+                                value = currentPasswordState,
+                                onValueChange = {
+                                    currentPasswordState = it
+                                    if (isCurrentPasswordError && it.isNotBlank()) {
+                                        errorMessage = null
+                                    }
+                                },
+                                placeholder = "Masukkan sandi saat ini",
+                                isPasswordVisible = isCurrentPasswordVisible,
+                                onToggleVisibility = { isCurrentPasswordVisible = !isCurrentPasswordVisible },
+                                isError = isCurrentPasswordError,
+                                imeAction = ImeAction.Done
+                            )
+                        }
+                    }
                 }
             }
 
@@ -686,29 +657,26 @@ fun EditProfileScreen(
                     val trimmedName = nameState.trim()
                     val trimmedEmail = emailState.trim()
                     val trimmedPassword = passwordState.trim()
+                    val trimmedCurrentPassword = currentPasswordState.trim()
 
                     when {
                         trimmedName.isBlank() -> {
                             errorMessage = "Nama tidak boleh kosong"
                             showSuccessBanner = false
                         }
-                        trimmedEmail.isBlank() -> {
-                            errorMessage = "Email tidak boleh kosong"
-                            showSuccessBanner = false
-                        }
-                        !Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches() -> {
-                            errorMessage = "Format email tidak valid"
-                            showSuccessBanner = false
-                        }
                         trimmedPassword.isNotBlank() && trimmedPassword.length < 6 -> {
                             errorMessage = "Sandi minimal 6 karakter"
+                            showSuccessBanner = false
+                        }
+                        trimmedPassword.isNotBlank() && trimmedCurrentPassword.isBlank() -> {
+                            errorMessage = "Masukkan sandi saat ini untuk mengganti sandi"
                             showSuccessBanner = false
                         }
                         else -> {
                             errorMessage = null
                             showSuccessBanner = false
                             onClearMessages()
-                            onSaveClick(trimmedName, trimmedEmail, trimmedPassword)
+                            onSaveClick(trimmedName, trimmedEmail, trimmedPassword, trimmedCurrentPassword)
                         }
                     }
                 },
@@ -977,6 +945,87 @@ private fun PasswordEyeIcon(
             )
         }
     }
+}
+
+@Composable
+private fun ProfilePasswordInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    isPasswordVisible: Boolean,
+    onToggleVisibility: () -> Unit,
+    isError: Boolean,
+    imeAction: ImeAction
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .background(ArenovaInputBg, RoundedCornerShape(12.dp))
+            .border(
+                BorderStroke(1.dp, if (isError) ArenovaErrorRed else ArenovaBorderGray),
+                RoundedCornerShape(12.dp)
+            )
+            .padding(start = 16.dp, end = 12.dp),
+        textStyle = TextStyle(
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = ArenovaDarkText
+        ),
+        singleLine = true,
+        visualTransformation = if (isPasswordVisible) {
+            VisualTransformation.None
+        } else {
+            PasswordVisualTransformation()
+        },
+        cursorBrush = SolidColor(RevoraGreenPrimary),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            imeAction = imeAction
+        ),
+        decorationBox = { innerTextField ->
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            fontSize = 14.5.sp,
+                            color = ArenovaSubtitleGray
+                        )
+                    }
+                    innerTextField()
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onToggleVisibility() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    PasswordEyeIcon(
+                        isVisible = isPasswordVisible,
+                        tint = ArenovaSubtitleGray,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    )
 }
 
 @Preview(showBackground = true, showSystemUi = true)

@@ -1,10 +1,6 @@
 package com.example.arenova
 
 import com.example.arenova.data.model.QrisGenerator
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.RGBLuminanceSource
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.QRCodeReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -35,12 +31,15 @@ class QrisGeneratorUnitTest {
 
     @Test
     fun encodeQrMatrix_withCenterBadgeOcclusion_remainsScannableByZxing() {
-        val tx = QrisGenerator.createTransaction(
-            courtName = "Arenova Arena",
-            courtTag = "Lapangan Futsal A",
-            amountText = "Rp 150.000"
+        val deterministicPayload = QrisGenerator.buildDynamicQrisPayload(
+            nmid = "ID10200123456789",
+            merchantName = "ARENOVA",
+            merchantCity = "JAKARTA",
+            amountNumeric = 150_000L,
+            referenceId = "ARN-150000",
+            nonce = "654321"
         )
-        val matrix = QrisGenerator.encodeQrMatrix(tx.qrisPayload)
+        val matrix = QrisGenerator.encodeQrMatrix(deterministicPayload)
 
         val scale = 8
         val imgWidth = matrix.width * scale
@@ -61,11 +60,9 @@ class QrisGeneratorUnitTest {
             }
         }
 
-        val source = RGBLuminanceSource(imgWidth, imgHeight, pixels)
-        val bitmap = BinaryBitmap(HybridBinarizer(source))
-        val decoded = QRCodeReader().decode(bitmap)
+        val decodedText = QrisGenerator.decodeQrFromPixels(pixels, imgWidth, imgHeight)
 
-        assertEquals(tx.qrisPayload, decoded.text)
+        assertEquals(deterministicPayload, decodedText)
     }
 
     @Test

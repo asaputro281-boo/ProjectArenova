@@ -40,16 +40,13 @@ import com.example.arenova.ui.screens.HelpScreen
 import com.example.arenova.ui.screens.LoginScreen
 import com.example.arenova.ui.screens.MiniSoccerListScreen
 import com.example.arenova.ui.screens.NotificationScreen
-import com.example.arenova.ui.screens.OtpVerificationScreen
 import com.example.arenova.ui.screens.PadelListScreen
-import com.example.arenova.ui.screens.PasswordChangedSuccessScreen
 import com.example.arenova.ui.screens.PaymentMethodScreen
 import com.example.arenova.ui.screens.PaymentMethodType
 import com.example.arenova.ui.screens.PrivacyPolicyScreen
 import com.example.arenova.ui.screens.ProfileScreen
 import com.example.arenova.ui.screens.RegisterScreen
 import com.example.arenova.ui.screens.RegisterSuccessScreen
-import com.example.arenova.ui.screens.ResetPasswordScreen
 import com.example.arenova.ui.screens.ScanQrisScreen
 import com.example.arenova.ui.screens.ScheduleSelectionScreen
 import com.example.arenova.ui.screens.SettingsScreen
@@ -68,9 +65,6 @@ enum class ArenovaScreen {
     REGISTER,
     REGISTER_SUCCESS,
     FORGOT_PASSWORD,
-    OTP_VERIFICATION,
-    RESET_PASSWORD,
-    PASSWORD_CHANGED_SUCCESS,
     DASHBOARD,
     BADMINTON_LIST,
     FUTSAL_LIST,
@@ -99,6 +93,7 @@ class MainActivity : ComponentActivity() {
                 val context = LocalContext.current
                 var currentScreen by remember { mutableStateOf(ArenovaScreen.SPLASH) }
                 var previousScreen by remember { mutableStateOf(ArenovaScreen.DASHBOARD) }
+                var courtDetailReturnScreen by remember { mutableStateOf(ArenovaScreen.DASHBOARD) }
                 var selectedCourtDetail by remember { mutableStateOf(CourtDetailItem()) }
                 var bookingDate by remember { mutableStateOf("01 Jan 2026") }
                 var bookingTimeSlot by remember { mutableStateOf("15:00 - 16:00") }
@@ -111,7 +106,6 @@ class MainActivity : ComponentActivity() {
                 var currentUserEmail by remember { mutableStateOf("") }
                 var currentUserPhotoUrl by remember { mutableStateOf("") }
                 var isBookingReminderEnabled by remember { mutableStateOf(true) }
-                var isPromoInfoEnabled by remember { mutableStateOf(false) }
                 var selectedProfilePhotoUri by remember { mutableStateOf<Uri?>(null) }
                 var isUploadingProfilePhoto by remember { mutableStateOf(false) }
                 var isSavingProfile by remember { mutableStateOf(false) }
@@ -119,7 +113,6 @@ class MainActivity : ComponentActivity() {
                 var editProfileErrorMsg by remember { mutableStateOf<String?>(null) }
                 var registeredEmail by remember { mutableStateOf("") }
                 var registeredPassword by remember { mutableStateOf("") }
-                var resetEmailTarget by remember { mutableStateOf("user@email.com") }
                 var isLoginFailed by remember { mutableStateOf(false) }
                 var isLoginLoading by remember { mutableStateOf(false) }
                 var loginErrorMessage by remember { mutableStateOf("Email atau password salah") }
@@ -132,12 +125,10 @@ class MainActivity : ComponentActivity() {
                 var padelCourts by remember { mutableStateOf<List<CourtDetailItem>>(emptyList()) }
 
                 LaunchedEffect(Unit) {
-                    CourtRepository.seedInitialDataIfNeeded {
-                        CourtRepository.fetchCourtsBySport("Badminton") { badmintonCourts = it }
-                        CourtRepository.fetchCourtsBySport("Futsal") { futsalCourts = it }
-                        CourtRepository.fetchCourtsBySport("Mini Soccer") { miniSoccerCourts = it }
-                        CourtRepository.fetchCourtsBySport("Padel") { padelCourts = it }
-                    }
+                    CourtRepository.fetchCourtsBySport("Badminton") { badmintonCourts = it }
+                    CourtRepository.fetchCourtsBySport("Futsal") { futsalCourts = it }
+                    CourtRepository.fetchCourtsBySport("Mini Soccer") { miniSoccerCourts = it }
+                    CourtRepository.fetchCourtsBySport("Padel") { padelCourts = it }
                 }
 
                 fun currentUid(): String = try {
@@ -195,7 +186,6 @@ class MainActivity : ComponentActivity() {
                     registeredEmail = ""
                     registeredPassword = ""
                     isBookingReminderEnabled = true
-                    isPromoInfoEnabled = false
                     selectedProfilePhotoUri = null
                     isUploadingProfilePhoto = false
                     isSavingProfile = false
@@ -251,7 +241,6 @@ class MainActivity : ComponentActivity() {
                                 currentUserPhotoUrl = userModel.photoUrl
                             }
                             isBookingReminderEnabled = userModel.isBookingReminderEnabled
-                            isPromoInfoEnabled = userModel.isPromoInfoEnabled
                         }
                     }
                     refreshUserBookingsFromFirestore(uid)
@@ -275,15 +264,8 @@ class MainActivity : ComponentActivity() {
                         ArenovaScreen.REGISTER_SUCCESS -> {
                             currentScreen = ArenovaScreen.DASHBOARD
                         }
-                        ArenovaScreen.FORGOT_PASSWORD,
-                        ArenovaScreen.PASSWORD_CHANGED_SUCCESS -> {
+                        ArenovaScreen.FORGOT_PASSWORD -> {
                             currentScreen = ArenovaScreen.LOGIN
-                        }
-                        ArenovaScreen.OTP_VERIFICATION -> {
-                            currentScreen = ArenovaScreen.FORGOT_PASSWORD
-                        }
-                        ArenovaScreen.RESET_PASSWORD -> {
-                            currentScreen = ArenovaScreen.OTP_VERIFICATION
                         }
                         ArenovaScreen.BADMINTON_LIST,
                         ArenovaScreen.FUTSAL_LIST,
@@ -293,7 +275,9 @@ class MainActivity : ComponentActivity() {
                         ArenovaScreen.PROFILE -> {
                             currentScreen = ArenovaScreen.DASHBOARD
                         }
-                        ArenovaScreen.COURT_DETAIL,
+                        ArenovaScreen.COURT_DETAIL -> {
+                            currentScreen = courtDetailReturnScreen
+                        }
                         ArenovaScreen.HELP,
                         ArenovaScreen.TERMS_AND_CONDITIONS,
                         ArenovaScreen.PRIVACY_POLICY -> {
@@ -392,7 +376,6 @@ class MainActivity : ComponentActivity() {
                                                     currentUserEmail = firebaseUser?.email ?: trimmedEmail
                                                     currentUserPhotoUrl = firebaseUser?.photoUrl?.toString().orEmpty()
                                                     isBookingReminderEnabled = true
-                                                    isPromoInfoEnabled = false
 
                                                     if (uid != null) {
                                                         syncUserProfileFromFirestore(uid)
@@ -486,7 +469,6 @@ class MainActivity : ComponentActivity() {
                                                         email = trimmedEmail,
                                                         photoUrl = "",
                                                         isBookingReminderEnabled = true,
-                                                        isPromoInfoEnabled = false,
                                                         role = "member",
                                                         arenaPoints = 250,
                                                         totalMatches = 0,
@@ -506,7 +488,6 @@ class MainActivity : ComponentActivity() {
                                                                 currentUserEmail = trimmedEmail
                                                                 currentUserPhotoUrl = ""
                                                                 isBookingReminderEnabled = true
-                                                                isPromoInfoEnabled = false
 
                                                                 Toast.makeText(
                                                                     context,
@@ -526,7 +507,6 @@ class MainActivity : ComponentActivity() {
                                                         currentUserEmail = trimmedEmail
                                                         currentUserPhotoUrl = ""
                                                         isBookingReminderEnabled = true
-                                                        isPromoInfoEnabled = false
                                                         currentScreen = ArenovaScreen.REGISTER_SUCCESS
                                                     }
                                                 } else {
@@ -596,7 +576,6 @@ class MainActivity : ComponentActivity() {
                                             .sendPasswordResetEmail(trimmed)
                                             .addOnSuccessListener {
                                                 onNotRegistered(false)
-                                                resetEmailTarget = trimmed
                                                 Toast.makeText(
                                                     context,
                                                     "Tautan reset kata sandi telah dikirim ke $trimmed. Silakan cek kotak masuk atau spam email Anda.",
@@ -634,76 +613,6 @@ class MainActivity : ComponentActivity() {
                                         "Pusat Akun Arenova",
                                         Toast.LENGTH_SHORT
                                     ).show()
-                                }
-                            )
-                        }
-
-                        ArenovaScreen.OTP_VERIFICATION -> {
-                            OtpVerificationScreen(
-                                email = if (resetEmailTarget.isNotBlank()) resetEmailTarget else "user@email.com",
-                                onBackClick = {
-                                    currentScreen = ArenovaScreen.FORGOT_PASSWORD
-                                },
-                                onChangeEmailClick = {
-                                    currentScreen = ArenovaScreen.FORGOT_PASSWORD
-                                },
-                                onResendCodeClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Kode verifikasi baru telah dikirimkan ke email",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                onVerificationSuccess = { _ ->
-                                    Toast.makeText(
-                                        context,
-                                        "Verifikasi Berhasil! Silakan atur sandi baru.",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                    currentScreen = ArenovaScreen.RESET_PASSWORD
-                                },
-                                onProfileClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Pusat Akun Arenova",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            )
-                        }
-
-                        ArenovaScreen.RESET_PASSWORD -> {
-                            ResetPasswordScreen(
-                                onBackClick = {
-                                    currentScreen = ArenovaScreen.OTP_VERIFICATION
-                                },
-                                onPasswordResetSuccess = { newPassword ->
-                                    registeredPassword = newPassword
-                                    currentScreen = ArenovaScreen.PASSWORD_CHANGED_SUCCESS
-                                },
-                                onProfileClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Pusat Akun Arenova",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            )
-                        }
-
-                        ArenovaScreen.PASSWORD_CHANGED_SUCCESS -> {
-                            PasswordChangedSuccessScreen(
-                                onLoginClick = {
-                                    Toast.makeText(
-                                        context,
-                                        "Silakan masuk dengan sandi baru Anda",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                    currentScreen = ArenovaScreen.LOGIN
-                                },
-                                onHelpClick = {
-                                    previousScreen = ArenovaScreen.PASSWORD_CHANGED_SUCCESS
-                                    currentScreen = ArenovaScreen.HELP
                                 }
                             )
                         }
@@ -769,7 +678,7 @@ class MainActivity : ComponentActivity() {
                                         description = "Lapangan bulutangkis berstandar PBSI dengan material vinyl interlock berkualitas tinggi yang meredam benturan sendi secara optimal. Dilengkapi dengan tata lampu LED anti-glare 800 lux, sirkulasi udara sejuk, ruang ganti privat, serta kantin dengan koneksi WiFi berkecepatan tinggi.",
                                         courtSize = "13.4 x 6.1 Meter"
                                     )
-                                    previousScreen = ArenovaScreen.BADMINTON_LIST
+                                    courtDetailReturnScreen = ArenovaScreen.BADMINTON_LIST
                                     currentScreen = ArenovaScreen.COURT_DETAIL
                                 },
                                 onTabSelected = ::navigateByDashboardTab
@@ -799,7 +708,7 @@ class MainActivity : ComponentActivity() {
                                         description = "Lapangan berstandar turnamen nasional dengan material vinyl interlock berkualitas tinggi yang meredam benturan lutut secara optimal. Dilengkapi dengan tata lampu LED anti-glare 800 lux, sirkulasi udara sejuk, ruang ganti privat, serta kantin dengan koneksi WiFi berkecepatan tinggi.",
                                         courtSize = "25 x 15 Meter"
                                     )
-                                    previousScreen = ArenovaScreen.FUTSAL_LIST
+                                    courtDetailReturnScreen = ArenovaScreen.FUTSAL_LIST
                                     currentScreen = ArenovaScreen.COURT_DETAIL
                                 },
                                 onTabSelected = ::navigateByDashboardTab
@@ -829,7 +738,7 @@ class MainActivity : ComponentActivity() {
                                         description = "Lapangan mini soccer berstandar internasional dengan rumput sintetis bersertifikasi yang empuk dan aman untuk pergerakan pemain. Dilengkapi lampu sorot stadion terang, area duduk tribun, dan ruang ganti higienis.",
                                         courtSize = "50 x 30 Meter"
                                     )
-                                    previousScreen = ArenovaScreen.MINI_SOCCER_LIST
+                                    courtDetailReturnScreen = ArenovaScreen.MINI_SOCCER_LIST
                                     currentScreen = ArenovaScreen.COURT_DETAIL
                                 },
                                 onTabSelected = ::navigateByDashboardTab
@@ -859,7 +768,7 @@ class MainActivity : ComponentActivity() {
                                         description = "Lapangan padel tipe panoramic court dengan kaca tempered ultra-clear berstandar resmi WPT. Karpet monofilamen berdensitas tinggi memberikan pantulan bola stabil dan cengkeraman optimal.",
                                         courtSize = "20 x 10 Meter"
                                     )
-                                    previousScreen = ArenovaScreen.PADEL_LIST
+                                    courtDetailReturnScreen = ArenovaScreen.PADEL_LIST
                                     currentScreen = ArenovaScreen.COURT_DETAIL
                                 },
                                 onTabSelected = ::navigateByDashboardTab
@@ -870,7 +779,7 @@ class MainActivity : ComponentActivity() {
                             CourtDetailScreen(
                                 court = selectedCourtDetail,
                                 onBackClick = {
-                                    currentScreen = previousScreen
+                                    currentScreen = courtDetailReturnScreen
                                 },
                                 onShareClick = {
                                     // Handled inside screen
@@ -927,7 +836,6 @@ class MainActivity : ComponentActivity() {
                                     bookingDate = date
                                     bookingTimeSlot = timeSlot
                                     bookingTotalPrice = total
-                                    previousScreen = ArenovaScreen.SCHEDULE_SELECTION
                                     currentScreen = ArenovaScreen.PAYMENT_METHOD
                                 }
                             )
@@ -967,14 +875,26 @@ class MainActivity : ComponentActivity() {
                                         status = newStatus,
                                         paymentMethodTitle = method.title
                                     )
-                                    bookingHistoryList = listOf(newItem) + bookingHistoryList
-                                    BookingRepository.saveBooking(newItem)
-                                    Toast.makeText(
-                                        context,
-                                        "Pembayaran via ${method.title} berhasil dikonfirmasi! Booking Anda telah aktif.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    currentScreen = ArenovaScreen.BOOKING_HISTORY
+                                    BookingRepository.saveBooking(newItem) { success, errorMsg ->
+                                        if (success) {
+                                            if (bookingHistoryList.none { it.id == newItem.id }) {
+                                                bookingHistoryList = listOf(newItem) + bookingHistoryList
+                                            }
+                                            Toast.makeText(
+                                                context,
+                                                "Pembayaran via ${method.title} berhasil dikonfirmasi! Booking Anda telah aktif.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            currentScreen = ArenovaScreen.BOOKING_HISTORY
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                errorMsg ?: "Jadwal baru saja dipesan pengguna lain. Silakan pilih jam lain.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            currentScreen = ArenovaScreen.SCHEDULE_SELECTION
+                                        }
+                                    }
                                 }
                             )
                         }
@@ -1006,17 +926,27 @@ class MainActivity : ComponentActivity() {
                                         status = BookingStatus.TERKONFIRMASI,
                                         paymentMethodTitle = PaymentMethodType.QRIS.title
                                     )
-                                    if (bookingHistoryList.none { it.id == confirmedItem.id }) {
-                                        bookingHistoryList = listOf(confirmedItem) + bookingHistoryList
+                                    BookingRepository.saveBooking(confirmedItem) { success, errorMsg ->
+                                        pendingQrisTransaction = null
+                                        if (success) {
+                                            if (bookingHistoryList.none { it.id == confirmedItem.id }) {
+                                                bookingHistoryList = listOf(confirmedItem) + bookingHistoryList
+                                            }
+                                            Toast.makeText(
+                                                context,
+                                                "QRIS berhasil dipindai! Pembayaran terkonfirmasi & booking Anda telah aktif.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            currentScreen = ArenovaScreen.BOOKING_HISTORY
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                errorMsg ?: "Jadwal baru saja dipesan pengguna lain. Silakan pilih jam lain.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            currentScreen = ArenovaScreen.SCHEDULE_SELECTION
+                                        }
                                     }
-                                    BookingRepository.saveBooking(confirmedItem)
-                                    pendingQrisTransaction = null
-                                    Toast.makeText(
-                                        context,
-                                        "QRIS berhasil dipindai! Pembayaran terkonfirmasi & booking Anda telah aktif.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    currentScreen = ArenovaScreen.BOOKING_HISTORY
                                 }
                             )
                         }
@@ -1045,7 +975,8 @@ class MainActivity : ComponentActivity() {
                                     }
                                     BookingRepository.updateBookingStatus(
                                         bookingId = target.id,
-                                        status = BookingStatus.DIBATALKAN
+                                        status = BookingStatus.DIBATALKAN,
+                                        bookingItem = target
                                     )
                                     Toast.makeText(
                                         context,
@@ -1060,12 +991,10 @@ class MainActivity : ComponentActivity() {
                         ArenovaScreen.NOTIFICATIONS -> {
                             val notifications = remember(
                                 bookingHistoryList,
-                                isPromoInfoEnabled,
                                 readNotificationIds
                             ) {
                                 buildUserNotifications(
                                     bookings = bookingHistoryList,
-                                    isPromoEnabled = isPromoInfoEnabled,
                                     readIds = readNotificationIds
                                 )
                             }
@@ -1248,10 +1177,11 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onSaveClick = { newName, newEmail, newPassword ->
+                                onSaveClick = { newName, newEmail, newPassword, currentPassword ->
                                     val trimmedName = newName.trim()
                                     val trimmedEmail = newEmail.trim()
                                     val trimmedPassword = newPassword.trim()
+                                    val trimmedCurrentPassword = currentPassword.trim()
 
                                     isSavingProfile = true
                                     editProfileErrorMsg = null
@@ -1260,7 +1190,8 @@ class MainActivity : ComponentActivity() {
                                     UserRepository.updateUserProfile(
                                         fullName = trimmedName,
                                         email = trimmedEmail,
-                                        newPassword = trimmedPassword
+                                        newPassword = trimmedPassword,
+                                        currentPassword = trimmedCurrentPassword
                                     ) { success, message ->
                                         isSavingProfile = false
                                         if (success) {

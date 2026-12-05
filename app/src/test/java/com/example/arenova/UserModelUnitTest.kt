@@ -16,7 +16,6 @@ class UserModelUnitTest {
             email = "budi@arenova.id",
             photoUrl = "https://firebasestorage.googleapis.com/avatars/uid-123.jpg",
             isBookingReminderEnabled = false,
-            isPromoInfoEnabled = true,
             role = "member",
             arenaPoints = 300,
             totalMatches = 4,
@@ -28,7 +27,6 @@ class UserModelUnitTest {
 
         assertEquals(original, restored)
         assertFalse(restored.isBookingReminderEnabled)
-        assertTrue(restored.isPromoInfoEnabled)
         assertEquals(original.photoUrl, restored.photoUrl)
     }
 
@@ -47,6 +45,5 @@ class UserModelUnitTest {
         assertEquals("siti@arenova.id", restored.email)
         assertEquals("", restored.photoUrl)
         assertTrue(restored.isBookingReminderEnabled)
-        assertFalse(restored.isPromoInfoEnabled)
     }
 }

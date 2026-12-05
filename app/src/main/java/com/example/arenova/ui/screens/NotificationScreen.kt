@@ -69,7 +69,6 @@ data class AppNotificationItem(
 
 fun buildUserNotifications(
     bookings: List<BookingHistoryItem>,
-    isPromoEnabled: Boolean,
     readIds: Set<String>
 ): List<AppNotificationItem> {
     val list = mutableListOf<AppNotificationItem>()
@@ -96,20 +95,6 @@ fun buildUserNotifications(
                 timeLabel = booking.date.ifBlank { "Terbaru" },
                 isBookingRelated = true,
                 isUnread = notifId !in readIds
-            )
-        )
-    }
-
-    if (isPromoEnabled) {
-        val promoId = "promo_weekend"
-        list.add(
-            AppNotificationItem(
-                id = promoId,
-                title = "Info Promo Akhir Pekan",
-                message = "Nikmati potongan harga sewa lapangan pagi hari untuk member aktif Arenova.",
-                timeLabel = "Promo",
-                isBookingRelated = false,
-                isUnread = promoId !in readIds
             )
         )
     }

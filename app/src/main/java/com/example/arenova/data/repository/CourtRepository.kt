@@ -6,86 +6,11 @@ import com.example.arenova.data.model.defaultSeedCategories
 import com.example.arenova.data.model.defaultSeedCourts
 import com.example.arenova.ui.screens.CourtDetailItem
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
 
 object CourtRepository {
 
     private const val COLLECTION_CATEGORIES = "kategori_lapangan"
     private const val COLLECTION_COURTS = "lapangan"
-
-    @Volatile
-    private var hasSeededThisSession = false
-
-    /**
-     * Mengisi data awal `kategori_lapangan` dan `lapangan` ke Firestore secara otomatis
-     * apabila koleksi masih kosong atau belum memiliki dokumen yang valid.
-     * Aman dipanggil berulang kali (idempoten).
-     */
-    fun seedInitialDataIfNeeded(onComplete: (Boolean) -> Unit = {}) {
-        if (hasSeededThisSession) {
-            onComplete(true)
-            return
-        }
-
-        try {
-            val db = FirebaseFirestore.getInstance()
-            db.collection(COLLECTION_CATEGORIES)
-                .get()
-                .addOnSuccessListener { categorySnap ->
-                    val hasValidCategories = categorySnap.documents.any { doc ->
-                        val name = doc.getString("name").orEmpty()
-                        name.isNotBlank()
-                    }
-
-                    db.collection(COLLECTION_COURTS)
-                        .get()
-                        .addOnSuccessListener { courtSnap ->
-                            val hasValidCourts = courtSnap.documents.any { doc ->
-                                val name = doc.getString("name").orEmpty()
-                                val sportType = doc.getString("sportType").orEmpty()
-                                name.isNotBlank() && sportType.isNotBlank()
-                            }
-
-                            if (hasValidCategories && hasValidCourts) {
-                                hasSeededThisSession = true
-                                onComplete(true)
-                                return@addOnSuccessListener
-                            }
-
-                            val batch = db.batch()
-                            if (!hasValidCategories) {
-                                defaultSeedCategories().forEach { category ->
-                                    val docRef = db.collection(COLLECTION_CATEGORIES).document(category.id)
-                                    batch.set(docRef, category.toMap(), SetOptions.merge())
-                                }
-                            }
-                            if (!hasValidCourts) {
-                                defaultSeedCourts().forEach { court ->
-                                    val docRef = db.collection(COLLECTION_COURTS).document(court.id)
-                                    batch.set(docRef, court.toMap(), SetOptions.merge())
-                                }
-                            }
-
-                            batch.commit()
-                                .addOnSuccessListener {
-                                    hasSeededThisSession = true
-                                    onComplete(true)
-                                }
-                                .addOnFailureListener {
-                                    onComplete(false)
-                                }
-                        }
-                        .addOnFailureListener {
-                            onComplete(false)
-                        }
-                }
-                .addOnFailureListener {
-                    onComplete(false)
-                }
-        } catch (_: Exception) {
-            onComplete(false)
-        }
-    }
 
     /**
      * Mengambil daftar kategori olahraga dari koleksi `kategori_lapangan`.
